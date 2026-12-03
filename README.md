@@ -144,6 +144,8 @@ After the build, open or create a project and connect a model from the Solers se
 
 ## Test the Solers Module
 
+For direct script creation from an external agent, see [Native scripts](docs/NATIVE_SCRIPTS.md).
+
 ```powershell
 $editor = (Resolve-Path .\bin\solers.windows.editor.dev.x86_64.console.exe).Path
 Push-Location modules/solers_ai/tests/editor_layout_project

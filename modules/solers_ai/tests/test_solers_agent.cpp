@@ -78,11 +78,32 @@ TEST_CASE("[SolersContextManager] compaction preserves complete tool pairs acros
 }
 
 TEST_CASE("[Editor][SolersAgentSession] protocol completion controls execution and preserves tool results") {
-	bool truncated = true;
+	enum Scenario { TRUNCATED,
+		COMPLETE,
+		ABORT_STREAMING,
+		ABORT_QUEUED,
+		ABORT_ACTIVE,
+		ABORT_TERMINAL };
+	Scenario scenario = TRUNCATED;
 	SUBCASE("truncated arguments are not executed") {}
 	SUBCASE("complete results retain structured content beyond the text budget") {
-		truncated = false;
+		scenario = COMPLETE;
 	}
+	SUBCASE("aborting a streaming session preserves external execution") {
+		scenario = ABORT_STREAMING;
+	}
+	SUBCASE("aborting queued model tools preserves external execution") {
+		scenario = ABORT_QUEUED;
+	}
+	SUBCASE("aborting a model tool releases its slot") {
+		scenario = ABORT_ACTIVE;
+	}
+	SUBCASE("aborting a completed model tool releases its receipt") {
+		scenario = ABORT_TERMINAL;
+	}
+	const bool truncated = scenario == TRUNCATED;
+	const bool canceling = scenario != TRUNCATED && scenario != COMPLETE;
+	const bool external = scenario == ABORT_STREAMING || scenario == ABORT_QUEUED;
 	Ref<TCPServer> server;
 	server.instantiate();
 	REQUIRE(server->listen(0, IPAddress("127.0.0.1")) == OK);
@@ -108,10 +129,11 @@ TEST_CASE("[Editor][SolersAgentSession] protocol completion controls execution a
 	SolersPermissionManager permissions;
 	SolersToolRegistry tools;
 	tools.set_permission_manager(&permissions);
-	tools.register_tool(memnew(SolersFunctionTool("synthetic.write", "Synthetic write", Dictionary({ { "type", "object" }, { "properties", Dictionary() } }), [&executions, &payload](const SolersToolContext &, const Dictionary &) {
+	tools.register_tool(memnew(SolersFunctionTool("synthetic.write", "Synthetic write", Dictionary({ { "type", "object" }, { "properties", Dictionary() } }), [&executions, &payload, canceling](const SolersToolContext &, const Dictionary &) {
 		executions++;
-		return payload;
-	})));
+		return canceling ? Dictionary({ { "ok", true }, { "data", Dictionary({ { "status", "pending" }, { "poll_args", Dictionary() } }) } }) : payload; }, [&payload](const SolersToolContext &, const Dictionary &) { return payload; })));
+	SolersToolExecutor executor;
+	executor.configure(&tools, &permissions);
 
 	SolersTestPaths cleanup;
 	SolersAgentSession session;
@@ -120,8 +142,28 @@ TEST_CASE("[Editor][SolersAgentSession] protocol completion controls execution a
 	session.set_settings_service(&settings);
 	CHECK((int)session.get_status().get("context_window", 0) == 128000);
 	session.set_tool_registry(&tools);
+	session.set_tool_executor(&executor);
 	session.set_permission_manager(&permissions);
 	REQUIRE(session.start_turn(Dictionary({ { "prompt", "write" } })).get("ok", false));
+	if (external) {
+		SolersToolContext context;
+		context.call_id = "external-call";
+		REQUIRE(executor.start("synthetic.write", Dictionary(), context, 10000).is_empty());
+		executor.poll();
+		REQUIRE(executor.get_state() == SolersToolExecutor::STATE_CONTINUING);
+		CHECK_FALSE(session.is_executing_tool());
+		if (scenario == ABORT_STREAMING) {
+			session.abort();
+			CHECK(executor.get_state() == SolersToolExecutor::STATE_CONTINUING);
+			executor.poll();
+			const Dictionary external_result = executor.take_result();
+			CHECK((bool)external_result.get("ok", false));
+			CHECK(String(external_result.get("data", String())).sha256_text() == String(payload["data"]).sha256_text());
+			CHECK(external_result.get("call_id", String()) == "external-call");
+			CHECK(executor.is_idle());
+			return;
+		}
+	}
 
 	const String body = "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_1\",\"type\":\"function\",\"function\":{\"name\":\"synthetic.write\",\"arguments\":\"{}\"}}]},\"finish_reason\":null}]}\n\ndata: {\"choices\":[{\"delta\":{},\"finish_reason\":\"length\"}]}\n\ndata: [DONE]\n\n";
 	const String completed_body = truncated ? body : body.replace("\"length\"", "\"tool_calls\"");
@@ -137,8 +179,46 @@ TEST_CASE("[Editor][SolersAgentSession] protocol completion controls execution a
 			server->stop();
 		}
 		session.poll();
+		if (canceling) {
+			const Dictionary assistant = solers_test_find_dictionary(session.get_messages(), "role", SolersLLMRole::ASSISTANT);
+			if ((external && !Array(assistant.get("tool_calls", Array())).is_empty()) ||
+					(!external && executor.get_state() == SolersToolExecutor::STATE_CONTINUING)) {
+				break;
+			}
+		}
 		tool_result = solers_test_find_dictionary(session.get_messages(), "role", SolersLLMRole::TOOL);
 		OS::get_singleton()->delay_usec(1000);
+	}
+	if (canceling) {
+		REQUIRE(executor.get_state() == SolersToolExecutor::STATE_CONTINUING);
+		CHECK(session.is_executing_tool() == !external);
+		if (scenario == ABORT_TERMINAL) {
+			executor.poll();
+			REQUIRE(executor.is_terminal());
+		}
+		session.abort();
+		CHECK_FALSE(session.is_running());
+		CHECK_FALSE(session.is_executing_tool());
+		if (external) {
+			REQUIRE(executor.get_state() == SolersToolExecutor::STATE_CONTINUING);
+			executor.poll();
+			const Dictionary external_result = executor.take_result();
+			CHECK((bool)external_result.get("ok", false));
+			CHECK(String(external_result.get("data", String())).sha256_text() == String(payload["data"]).sha256_text());
+			CHECK(external_result.get("call_id", String()) == "external-call");
+		}
+		CHECK(executor.is_idle());
+		CHECK(executor.take_result().is_empty());
+		tool_result = solers_test_find_dictionary(session.get_messages(), "role", SolersLLMRole::TOOL);
+		REQUIRE_FALSE(tool_result.is_empty());
+		const Dictionary cancelled = JSON::parse_string(tool_result.get("content", String()));
+		if (scenario == ABORT_TERMINAL) {
+			CHECK((bool)cancelled.get("ok", false));
+			CHECK(cancelled.get("data", Variant()) == payload.get("data", Variant()));
+		} else {
+			CHECK(Dictionary(cancelled.get("error", Dictionary())).get("code", String()) == "TOOL_CANCELLED");
+		}
+		return;
 	}
 	REQUIRE_FALSE(tool_result.is_empty());
 	CHECK(executions == (truncated ? 0 : 1));

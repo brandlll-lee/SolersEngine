@@ -206,11 +206,11 @@ protected:
 	static void _bind_methods();
 
 public:
-	void set_tool_registry(SolersToolRegistry *p_tool_registry);
-	SolersToolExecutor *get_tool_executor() const { return tool_executor; }
+	void set_tool_registry(SolersToolRegistry *p_tool_registry) { tool_registry = p_tool_registry; }
+	void set_tool_executor(SolersToolExecutor *p_tool_executor) { tool_executor = p_tool_executor; }
 	void set_settings_service(SolersSettingsService *p_settings_service) { settings_service = p_settings_service; }
 	void set_model_catalog(SolersModelCatalog *p_model_catalog, bool p_owned = false);
-	void set_permission_manager(SolersPermissionManager *p_permission_manager);
+	void set_permission_manager(SolersPermissionManager *p_permission_manager) { permission_manager = p_permission_manager; }
 	void set_observations(SolersProjectObservation *p_project, SolersSceneObservation *p_scene, SolersRuntimeObservation *p_runtime);
 	Dictionary start_turn(const Dictionary &p_args);
 	Dictionary preview_rewind_to_event(int64_t p_event_id) const;

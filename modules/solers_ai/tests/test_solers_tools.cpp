@@ -32,6 +32,7 @@
 #include "core/input/input.h"
 #include "core/object/callable_mp.h"
 #include "core/object/message_queue.h"
+#include "core/os/os.h"
 #include "core/variant/dictionary.h"
 #include "scene/main/scene_tree.h"
 #include "scene/main/window.h"
@@ -275,6 +276,36 @@ TEST_CASE("[SolersToolExecutor] approval and cancellation produce one terminal r
 	CHECK_FALSE((bool)cancelled.get("ok", true));
 	CHECK(Dictionary(cancelled.get("error", Dictionary())).get("code", String()) == "TOOL_CANCELLED");
 	CHECK(executor.take_result().is_empty());
+}
+
+TEST_CASE("[SolersToolExecutor] a deadline completes pending work once without a model session") {
+	SolersPermissionManager permissions;
+	SolersToolRegistry registry;
+	registry.set_permission_manager(&permissions);
+	int completions = 0;
+	registry.register_tool(memnew(SolersFunctionTool("synthetic.timeout", "Deadline test tool", Dictionary({ { "type", "object" }, { "properties", Dictionary() } }), [](const SolersToolContext &, const Dictionary &) { return Dictionary({ { "ok", true }, { "data", Dictionary({ { "status", "pending" }, { "poll_args", Dictionary() } }) } }); }, {}, [](const SolersToolContext &, const Dictionary &) { return false; }, [&completions](const SolersToolContext &p_context, const Dictionary &, const Dictionary &p_result) {
+				completions++;
+				CHECK(p_context.cancel_requested->is_set());
+				CHECK(Dictionary(p_result.get("error", Dictionary())).get("code", String()) == "TOOL_TIMEOUT"); })));
+	SolersToolExecutor executor;
+	executor.configure(&registry, &permissions);
+	SolersToolContext context;
+	context.call_id = "deadline-test";
+	REQUIRE(executor.start("synthetic.timeout", Dictionary(), context, 1000).is_empty());
+	executor.poll();
+	REQUIRE(executor.get_state() == SolersToolExecutor::STATE_CONTINUING);
+	const uint64_t started = OS::get_singleton()->get_ticks_msec();
+	while (!executor.is_terminal() && OS::get_singleton()->get_ticks_msec() - started < 2000) {
+		executor.poll();
+		OS::get_singleton()->delay_usec(1000);
+	}
+	REQUIRE(executor.is_terminal());
+	executor.cancel();
+	executor.poll();
+	CHECK(completions == 1);
+	CHECK(Dictionary(executor.take_result().get("error", Dictionary())).get("code", String()) == "TOOL_TIMEOUT");
+	CHECK(executor.take_result().is_empty());
+	CHECK(executor.is_idle());
 }
 
 TEST_CASE("[SolersMCPAdapter] tools/call is deferred until the shared executor reaches terminal state") {

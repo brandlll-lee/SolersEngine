@@ -41,6 +41,7 @@
 #include "modules/solers_ai/core/solers_scene_observation.h"
 #include "modules/solers_ai/core/solers_script_service.h"
 #include "modules/solers_ai/core/solers_settings_service.h"
+#include "modules/solers_ai/core/solers_tool_executor.h"
 #include "modules/solers_ai/core/solers_tool_registry.h"
 #include "modules/solers_ai/core/solers_trace.h"
 #include "modules/solers_ai/editor/solers_dock.h"
@@ -61,6 +62,7 @@ SolersAgentRuntime::SolersAgentRuntime() {
 	scene_observation = memnew(SolersSceneObservation);
 	script_service = memnew(SolersScriptService);
 	settings_service = memnew(SolersSettingsService);
+	tool_executor = memnew(SolersToolExecutor);
 	tool_registry = memnew(SolersToolRegistry);
 
 	settings_service->set_provider_registry(provider_registry);
@@ -73,15 +75,17 @@ SolersAgentRuntime::SolersAgentRuntime() {
 	tool_registry->set_resource_service(resource_service);
 	tool_registry->set_script_service(script_service);
 	tool_registry->register_default_tools();
+	tool_executor->configure(tool_registry, permission_manager);
 
 	agent_session->set_settings_service(settings_service);
 	agent_session->set_tool_registry(tool_registry);
+	agent_session->set_tool_executor(tool_executor);
 	agent_session->set_permission_manager(permission_manager);
 	agent_session->set_observations(project_observation, scene_observation, runtime_observation);
 	scene_observation->set_runtime_observation(runtime_observation);
 	mcp_adapter->set_observations(project_observation, scene_observation, runtime_observation);
 	mcp_adapter->set_tool_registry(tool_registry);
-	mcp_adapter->set_tool_executor(agent_session->get_tool_executor());
+	mcp_adapter->set_tool_executor(tool_executor);
 
 	rpc_server->set_mcp_adapter(mcp_adapter);
 }
@@ -178,6 +182,9 @@ void SolersAgentRuntime::shutdown() {
 	if (agent_session) {
 		agent_session->shutdown();
 	}
+	if (tool_executor) {
+		tool_executor->cancel();
+	}
 	if (asset_service) {
 		memdelete(asset_service);
 		asset_service = nullptr;
@@ -196,6 +203,9 @@ SolersAgentRuntime::~SolersAgentRuntime() {
 	}
 	if (mcp_adapter) {
 		memdelete(mcp_adapter);
+	}
+	if (tool_executor) {
+		memdelete(tool_executor);
 	}
 	if (tool_registry) {
 		memdelete(tool_registry);

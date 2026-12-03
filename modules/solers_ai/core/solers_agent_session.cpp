@@ -96,20 +96,6 @@ void SolersAgentSession::_record(const String &p_event, const Dictionary &p_payl
 	_write_transcript_event(p_event, p_payload);
 }
 
-void SolersAgentSession::set_tool_registry(SolersToolRegistry *p_tool_registry) {
-	tool_registry = p_tool_registry;
-	if (tool_executor && tool_executor->is_idle()) {
-		tool_executor->configure(tool_registry, permission_manager);
-	}
-}
-
-void SolersAgentSession::set_permission_manager(SolersPermissionManager *p_permission_manager) {
-	permission_manager = p_permission_manager;
-	if (tool_executor && tool_executor->is_idle()) {
-		tool_executor->configure(tool_registry, permission_manager);
-	}
-}
-
 void SolersAgentSession::set_observations(SolersProjectObservation *p_project, SolersSceneObservation *p_scene, SolersRuntimeObservation *p_runtime) {
 	project_observation = p_project;
 	scene_observation = p_scene;
@@ -816,7 +802,7 @@ Dictionary SolersAgentSession::start_turn(const Dictionary &p_args) {
 	if (running) {
 		return _error("AGENT_BUSY", "A Solers agent turn is already running.");
 	}
-	if (!tool_registry || !settings_service) {
+	if (!tool_registry || !tool_executor || !settings_service) {
 		return _error("AGENT_UNCONFIGURED", "Solers agent session is missing its services.");
 	}
 
@@ -1250,9 +1236,6 @@ void SolersAgentSession::abort() {
 	if (client) {
 		client->abort();
 	}
-	if (tool_executor && tool_executor->is_active()) {
-		tool_executor->cancel();
-	}
 	_finish_turn("aborted", "Turn aborted.");
 }
 
@@ -1386,12 +1369,12 @@ Dictionary SolersAgentSession::get_status() const {
 }
 
 bool SolersAgentSession::is_executing_tool() const {
-	return running && phase == PHASE_TOOLS && tool_executor && tool_executor->is_active();
+	return running && phase == PHASE_TOOLS && tool_executor && !active_tool_call_id.is_empty() &&
+			tool_executor->get_call_id() == active_tool_call_id && tool_executor->is_active();
 }
 
 SolersAgentSession::SolersAgentSession() {
 	session_id = _make_session_id();
-	tool_executor = memnew(SolersToolExecutor);
 	protocol_registry = memnew(SolersLLMProtocolRegistry);
 	protocol_registry->register_builtin_protocols();
 	client = memnew(SolersLLMClient);
@@ -1404,10 +1387,6 @@ SolersAgentSession::SolersAgentSession() {
 
 SolersAgentSession::~SolersAgentSession() {
 	shutdown();
-	if (tool_executor) {
-		memdelete(tool_executor);
-		tool_executor = nullptr;
-	}
 	if (context_manager) {
 		memdelete(context_manager);
 		context_manager = nullptr;

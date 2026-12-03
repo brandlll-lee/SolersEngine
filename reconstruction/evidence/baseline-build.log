@@ -1,0 +1,14 @@
+[Local absolute paths redacted for publication.]
+scons: Reading SConscript files ...
+SCons cache enabled... (path: "<user-profile>\AppData\Local\Solers\scons-cache")
+Using Visual Studio 14.5 with Windows SDK 10.0.26100.0.
+ERROR: The screen reader support driver requires dependencies to be installed.
+You can install them by running `python misc\scripts\install_accesskit.py`.
+See the documentation for more information:
+	https://docs.godotengine.org/en/latest/engine_details/development/compiling/compiling_for_windows.html
+Alternatively, disable this driver by compiling with `accesskit=no` explicitly.
+ERROR: The Direct3D 12 rendering driver requires dependencies to be installed.
+You can install them by running `python misc\scripts\install_d3d12_sdk_windows.py`.
+See the documentation for more information:
+	https://docs.godotengine.org/en/latest/engine_details/development/compiling/compiling_for_windows.html
+Alternatively, disable this driver by compiling with `d3d12=no` explicitly.

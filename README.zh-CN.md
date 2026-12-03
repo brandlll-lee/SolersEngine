@@ -123,6 +123,8 @@ scons platform=macos target=editor dev_build=yes tests=yes debug_symbols=no num_
 
 ## 测试 Solers 模块
 
+通过外部 Agent 直接运行创作脚本，请参阅[原生脚本说明](docs/NATIVE_SCRIPTS.md)。
+
 ```powershell
 $editor = (Resolve-Path .\bin\solers.windows.editor.dev.x86_64.console.exe).Path
 Push-Location modules/solers_ai/tests/editor_layout_project

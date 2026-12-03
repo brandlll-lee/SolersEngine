@@ -48,6 +48,7 @@ class SolersRuntimeObservation;
 class SolersSceneObservation;
 class SolersScriptService;
 class SolersSettingsService;
+class SolersToolExecutor;
 class SolersToolRegistry;
 
 class SolersAgentRuntime {
@@ -64,6 +65,7 @@ class SolersAgentRuntime {
 	SolersSceneObservation *scene_observation = nullptr;
 	SolersScriptService *script_service = nullptr;
 	SolersSettingsService *settings_service = nullptr;
+	SolersToolExecutor *tool_executor = nullptr;
 	SolersToolRegistry *tool_registry = nullptr;
 	bool in_poll = false;
 	bool shutting_down = false;

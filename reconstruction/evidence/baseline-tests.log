@@ -1,0 +1,24 @@
+[SOLERS] session.tools | entering serial tool queue (1 call(s))
+[SOLERS] session.tools | entering serial tool queue (1 call(s))
+[SOLERS] registry.execute_begin | synthetic.write args={}
+[SOLERS] registry.execute_end | synthetic.write ok=1
+[SOLERS] registry.prepare_rejected | editor.script parameters.authority must be one of ["asset","scene"].
+[SOLERS] registry.execute_begin | engine.describe args={"classes":{"count":2,"items":[{"class_name":"Node"},{"class_name":"Resource"}]},"max_results":1}
+[SOLERS] registry.execute_end | engine.describe ok=1
+[SOLERS] registry.execute_begin | engine.describe args={"classes":{"count":2,"items":[{"class_name":"Node"},{"class_name":"Resource"}]},"cursor":1}
+[SOLERS] registry.execute_end | engine.describe ok=1
+[SOLERS] registry.prepare_rejected | synthetic.secret parameters.secret is required.
+[SOLERS] registry.execute_begin | synthetic.pending args={}
+[SOLERS] registry.execute_end | synthetic.pending ok=1
+[SOLERS] registry.poll_begin | synthetic.pending args={"cursor":1}
+[SOLERS] registry.poll_end | synthetic.pending ok=1
+[SOLERS] registry.execute_begin | synthetic.write args={}
+[SOLERS] registry.execute_end | synthetic.write ok=0 error=USER_APPROVAL_REQUIRED message=Tool requires approval before execution: synthetic.write
+[SOLERS] registry.execute_begin | synthetic.write args={}
+[SOLERS] registry.execute_end | synthetic.write ok=1
+[doctest] doctest version is "2.4.12"
+[doctest] run with "--help" for options
+===============================================================================
+[doctest] test cases:  5 |  5 passed | 0 failed | 1460 skipped
+[doctest] assertions: 51 | 51 passed | 0 failed |
+[doctest] Status: SUCCESS!

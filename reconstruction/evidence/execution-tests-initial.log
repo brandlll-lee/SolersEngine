@@ -1,0 +1,66 @@
+[Cleanup excerpt: failure locations and verdicts retained.]
+[SOLERS] session.tools | entering serial tool queue (1 call(s))
+[SOLERS] session.tools | entering serial tool queue (1 call(s))
+[SOLERS] registry.execute_begin | synthetic.write args={}
+[SOLERS] registry.execute_end | synthetic.write ok=1
+[SOLERS] registry.execute_begin | synthetic.write args={}
+[SOLERS] registry.execute_end | synthetic.write ok=1
+[SOLERS] registry.poll_begin | synthetic.write args={}
+[SOLERS] registry.poll_end | synthetic.write ok=1
+[doctest] doctest version is "2.4.12"
+[doctest] run with "--help" for options
+===============================================================================
+modules\solers_ai\tests\test_solers_agent.cpp(80):
+TEST CASE:  [Editor][SolersAgentSession] protocol completion controls execution and preserves tool results
+
+DEEPEST SUBCASE STACK REACHED (DIFFERENT FROM THE CURRENT ONE):
+  aborting a streaming session preserves external execution
+
+modules\solers_ai\tests\test_solers_agent.cpp(159): ERROR: CHECK( executor.take_result() == payload ) is NOT correct!
+[Cleanup excerpt: omitted 97801 characters of repeated assertion payload.]
+[SOLERS] registry.execute_end | synthetic.write ok=1
+[SOLERS] session.tools | entering serial tool queue (1 call(s))
+[SOLERS] registry.poll_begin | synthetic.write args={}
+[SOLERS] registry.poll_end | synthetic.write ok=1
+[Cleanup excerpt: omitted 2359 characters of repeated assertion payload.]
+
+===============================================================================
+modules\solers_ai\tests\test_solers_agent.cpp(80):
+TEST CASE:  [Editor][SolersAgentSession] protocol completion controls execution and preserves tool results
+
+DEEPEST SUBCASE STACK REACHED (DIFFERENT FROM THE CURRENT ONE):
+  aborting queued model tools preserves external execution
+
+modules\solers_ai\tests\test_solers_agent.cpp(202): ERROR: CHECK( executor.take_result() == payload ) is NOT correct!
+[Cleanup excerpt: omitted 99621 characters of repeated assertion payload.]
+[SOLERS] registry.execute_begin | synthetic.write args={}
+[SOLERS] registry.execute_end | synthetic.write ok=1
+[SOLERS] session.tools | entering serial tool queue (1 call(s))
+[SOLERS] registry.execute_begin | synthetic.write args={}
+[SOLERS] registry.execute_end | synthetic.write ok=1
+[SOLERS] registry.poll_begin | synthetic.write args={}
+[SOLERS] registry.poll_end | synthetic.write ok=1
+[SOLERS] registry.prepare_rejected | editor.script parameters.authority must be one of ["asset","scene"].
+[SOLERS] registry.execute_begin | engine.describe args={"classes":{"count":2,"items":[{"class_name":"Node"},{"class_name":"Resource"}]},"max_results":1}
+[SOLERS] registry.execute_end | engine.describe ok=1
+[SOLERS] registry.execute_begin | engine.describe args={"classes":{"count":2,"items":[{"class_name":"Node"},{"class_name":"Resource"}]},"cursor":1}
+[SOLERS] registry.execute_end | engine.describe ok=1
+[SOLERS] registry.prepare_rejected | synthetic.secret parameters.secret is required.
+[SOLERS] registry.execute_begin | synthetic.pending args={}
+[SOLERS] registry.execute_end | synthetic.pending ok=1
+[SOLERS] registry.poll_begin | synthetic.pending args={"cursor":1}
+[SOLERS] registry.poll_end | synthetic.pending ok=1
+[SOLERS] registry.execute_begin | synthetic.write args={}
+[SOLERS] registry.execute_end | synthetic.write ok=0 error=USER_APPROVAL_REQUIRED message=Tool requires approval before execution: synthetic.write
+[SOLERS] registry.execute_begin | synthetic.write args={}
+[SOLERS] registry.execute_end | synthetic.write ok=1
+[SOLERS] registry.execute_begin | synthetic.timeout args={}
+[SOLERS] registry.execute_end | synthetic.timeout ok=1
+[SOLERS] registry.execute_begin | synthetic.mcp args={}
+[SOLERS] registry.execute_end | synthetic.mcp ok=1
+valuevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevaluevalue" } )
+
+===============================================================================
+[doctest] test cases:   7 |   6 passed | 1 failed | 1459 skipped
+[doctest] assertions: 124 | 122 passed | 2 failed |
+[doctest] Status: FAILURE!

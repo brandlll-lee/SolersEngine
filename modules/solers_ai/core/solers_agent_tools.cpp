@@ -191,10 +191,10 @@ void SolersAgentSession::_cancel_undelivered_tools() {
 		return;
 	}
 	const Dictionary cancelled = _tool_denied_result("TOOL_CANCELLED", "The turn ended before this tool reached a terminal state.");
-	if (tool_executor && tool_executor->is_active()) {
+	if (tool_executor && !active_tool_call_id.is_empty() && tool_executor->get_call_id() == active_tool_call_id) {
 		tool_executor->cancel();
 		if (tool_executor->is_terminal()) {
-			tool_executor->take_result();
+			_finish_active_tool(tool_executor->take_result());
 		}
 	}
 	for (int i = tool_queue_index; i < tool_queue.size(); i++) {

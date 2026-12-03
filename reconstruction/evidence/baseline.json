@@ -1,0 +1,21 @@
+{
+  "commit": "fff9b1c14e7f6962f1ab649e4c41fe242b963460",
+  "build_arguments": [
+    "accesskit=no",
+    "d3d12=no"
+  ],
+  "existing_changes": [
+    {
+      "path": "modules/solers_ai/core/solers_agent_transcript.cpp",
+      "sha256": "ED4117B609ACE73140D1CC9DB5050B7EA212A7958F3FC1EC949FD5F4A1A5CA47"
+    },
+    {
+      "path": "modules/solers_ai/tests/test_solers_editor.cpp",
+      "sha256": "A74142A4403327CC6CB59337F1AD59B3FD9502EFCA1A60F3B537B588B66E1C48"
+    },
+    {
+      "path": "modules/solers_ai/tests/test_solers_llm.cpp",
+      "sha256": "FD50C9EECC2131709BE97790C58E72D86A80122E43C731EE0D77575AFC406A1E"
+    }
+  ]
+}

@@ -1,0 +1,48 @@
+# Solers reconstruction
+
+## Goal
+
+External agents create, save, reload, run, and inspect games through native scripts. Reuse Godot runtime systems. Authoring must not require an embedded model session or EditorNode.
+
+## Stages
+
+1. Independent execution ownership and a native CLI baseline. Current stage.
+2. Independent authoring services, including scene commits and resource imports.
+3. Runtime observation and human tools using the same services.
+
+## Stage 1
+
+Scope: move the shared tool executor from the model session to its runtime owner. Preserve serial admission, permissions, cancellation, timeout, and terminal receipts. Exercise native `--headless --script` with real scene and resource files. Reuse existing entry points rather than add a CLI wrapper.
+
+Affected code: `modules/solers_ai/core/solers_agent_session.*`, `modules/solers_ai/core/solers_agent_tools.cpp`, `modules/solers_ai/editor/solers_agent_runtime.*`, and relevant existing tests. Add a repeatable CLI integration check under `modules/solers_ai/tests/` and update usage docs after verification.
+
+- [x] Build the unchanged working tree and record relevant test results.
+- [x] Verify the native CLI can create a scene and resource, reload them in another process, and inspect runtime state without EditorNode.
+- [x] Move executor ownership and update every caller. Remove session ownership and its obsolete getter/configuration path.
+- [x] Verify session cancellation cannot cancel an external call. Verify execution, error, cancellation, timeout, and single terminal results without a model session.
+- [x] Run affected tests, the complete Solers suite, and formatting checks. Review removed references.
+- [x] Record exact commands, outcomes, and remaining boundaries.
+
+Done: the runtime owns the shared executor; session teardown cannot destroy or cancel another caller's execution; native CLI integration passes with no editor or model session. Do not claim editor-bound import/transaction services are independent in this stage.
+
+## Evidence
+
+Use `decisions.tsv` for decisions. Store baseline and final logs in `evidence/`. Keep existing user edits intact. Do not commit or publish without a request.
+
+Stage 1 is complete. Verification commands:
+
+```powershell
+# Repository root
+.\solers_build.bat accesskit=no d3d12=no
+python modules/solers_ai/tests/native_script_smoke.py bin/solers.windows.editor.dev.x86_64.console.exe
+
+# modules/solers_ai/tests/editor_layout_project
+& ..\..\..\..\bin\solers.windows.editor.dev.x86_64.console.exe --headless --test '--test-case=*Solers*' --no-colors
+```
+
+- Build passed. The default build lacks AccessKit and D3D12 dependencies. ANGLE was also unavailable. These drivers are outside this verification.
+- Full Solers suite: 83 cases and 795 assertions passed. Focused execution suite: 7 cases and 128 assertions passed.
+- Native script integration and the documented example passed. Logs are in `evidence/`; static checks passed in `evidence/checks.log`.
+- Original user edits match the hashes in `evidence/baseline.json`. Session executor allocation, deletion, getter, and configuration forwarding were removed.
+- Recorded build and test results include the three pre-existing local edits listed in `evidence/baseline.json`. Those edits are outside this reconstruction commit.
+- Native `--script` already supported direct creation. This change verifies and documents that path; it does not introduce an isolated sandbox or move editor-bound authoring services. Direct scripts control their own result format and failure exits.
