@@ -88,6 +88,12 @@ Delivery: independently verifiable commits with relevant build/tests and cleanup
 - Limits: this is an engine API boundary, not an OS sandbox. Native extensions, external programs, pre-existing writable handles, deferred callbacks after publication and multi-file crash recovery remain outside support. Unix changes are untested. Some GDScript runtime diagnostics still return successful task results; use explicit `ctx.fail` for verified rollback.
 - Successful probes remove their temporary projects. Automatic approval blocked removal of the failed-run directory `solers-gpu-x9dr3qws`; it remains local. Existing unrelated edits and artifacts remain preserved.
 
+### Import and GPU results
+
+- Concurrent import check: 12 temporary projects, four workers, all exit successfully. The original teardown crash did not recur. Its cause remains INCONCLUSIVE; no import lifecycle fix is claimed.
+- GPU check: NVIDIA GeForce RTX 4050 Laptop GPU, `gl_compatibility`. Red and blue captures have the expected center pixels, 1024x1024 dimensions and receipt-matched SHA-256 hashes. Changing the scene during capture rejects the pending result.
+- Retain both checks in the existing test directory. Temporary projects and capture images are removed after successful runs. Other GPUs, Vulkan and D3D12 remain untested.
+
 ## Verification
 
 ```powershell
@@ -95,6 +101,9 @@ Delivery: independently verifiable commits with relevant build/tests and cleanup
 $engine = (Resolve-Path .\bin\solers.windows.editor.dev.x86_64.console.exe).Path
 & $engine --headless --test --test-case="*Solers*" --no-colors
 python modules/solers_ai/tests/native_script_smoke.py $engine
+python -B modules/solers_ai/tests/authoring_isolation_probe.py $engine
+python -B modules/solers_ai/tests/import_lifecycle_smoke.py $engine
+python -B modules/solers_ai/tests/gpu_capture_smoke.py $engine
 prek run --from-ref 29b168421b73ea5ee12bc3bcc7202305066831cf --to-ref HEAD
 ```
 
