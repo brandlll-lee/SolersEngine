@@ -33,36 +33,21 @@
 #include "core/object/class_db.h"
 
 #ifdef TOOLS_ENABLED
-#include "plugins/solers_plugin.h"
-#include "plugins/solers_plugin_ambientcg.h"
-#include "plugins/solers_plugin_elevenlabs.h"
-#include "plugins/solers_plugin_meshy.h"
-#include "plugins/solers_plugin_polyhaven.h"
 #include "protocol/solers_mcp_adapter.h"
 #include "protocol/solers_rpc_server.h"
 
-#include "core/solers_agent_session.h"
-#include "core/solers_asset_service.h"
 #include "core/solers_import_service.h"
 #include "core/solers_permission_manager.h"
 #include "core/solers_project_observation.h"
-#include "core/solers_provider_registry.h"
 #include "core/solers_reflection_service.h"
 #include "core/solers_resource_service.h"
+#include "core/solers_runtime.h"
 #include "core/solers_runtime_observation.h"
 #include "core/solers_scene_observation.h"
 #include "core/solers_script_context.h"
 #include "core/solers_script_service.h"
-#include "core/solers_settings_service.h"
 #include "core/solers_tool_registry.h"
-#include "core/solers_trace.h"
-#include "editor/plugins/editor_plugin.h"
-#include "editor/solers_chat_cells.h"
-#include "editor/solers_chat_widgets.h"
-#include "editor/solers_dock.h"
-#include "editor/solers_editor_plugin.h"
-
-#endif // TOOLS_ENABLED
+#endif
 
 void solers_runtime_bridge_initialize();
 void solers_runtime_bridge_uninitialize();
@@ -80,48 +65,22 @@ void initialize_solers_ai_module(ModuleInitializationLevel p_level) {
 		GDREGISTER_CLASS(SolersResourceService);
 		GDREGISTER_CLASS(SolersScriptService);
 		GDREGISTER_CLASS(SolersToolRegistry);
+		GDREGISTER_CLASS(SolersRuntime);
+		GDREGISTER_CLASS(SolersMCPAdapter);
+		GDREGISTER_CLASS(SolersRpcServer);
 		solers_script_authorities_initialize();
 		solers_script_jobs_initialize();
 		solers_runtime_bridge_initialize();
 	}
-	if (p_level == MODULE_INITIALIZATION_LEVEL_EDITOR) {
-		GDREGISTER_CLASS(SolersAgentSession);
-		GDREGISTER_CLASS(SolersAssetService);
-		GDREGISTER_CLASS(SolersProviderRegistry);
-		GDREGISTER_CLASS(SolersSettingsService);
-		GDREGISTER_CLASS(SolersPluginJob);
-		GDREGISTER_ABSTRACT_CLASS(SolersPlugin);
-		GDREGISTER_CLASS(SolersPluginAmbientCG);
-		GDREGISTER_CLASS(SolersPluginElevenLabs);
-		GDREGISTER_CLASS(SolersPluginMeshy);
-		GDREGISTER_CLASS(SolersPluginPolyHaven);
-		GDREGISTER_CLASS(SolersMCPAdapter);
-		GDREGISTER_CLASS(SolersRpcServer);
-		GDREGISTER_CLASS(SolersDock);
-		GDREGISTER_CLASS(SolersGlyphButton);
-		GDREGISTER_CLASS(SolersSelectChip);
-		GDREGISTER_CLASS(SolersSurface);
-		GDREGISTER_CLASS(SolersUserBubble);
-		GDREGISTER_CLASS(SolersAssistantCell);
-		GDREGISTER_CLASS(SolersThinkingCell);
-		GDREGISTER_CLASS(SolersToolCell);
-		GDREGISTER_CLASS(SolersStatusCell);
-		EditorPlugins::add_by_type<SolersEditorPlugin>();
-		SolersPluginRegistry::register_builtins();
-	}
-#endif // TOOLS_ENABLED
+#endif
 }
 
 void uninitialize_solers_ai_module(ModuleInitializationLevel p_level) {
 #ifdef TOOLS_ENABLED
-	if (p_level == MODULE_INITIALIZATION_LEVEL_EDITOR) {
-		SolersPluginRegistry::unregister_builtins();
-		solers_transcript_close();
-	}
 	if (p_level == MODULE_INITIALIZATION_LEVEL_SCENE) {
 		solers_runtime_bridge_uninitialize();
 		solers_script_jobs_uninitialize();
 		solers_script_authorities_uninitialize();
 	}
-#endif // TOOLS_ENABLED
+#endif
 }

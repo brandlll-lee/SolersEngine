@@ -5,7 +5,7 @@
 - Build for external agents such as Claude and Codex. Native scripts create, edit, save, run, and verify games.
 - Reuse Godot rendering, physics, audio, Node, Resource, and SceneTree. Make authoring services run independently of the editor UI.
 - Human tools use the same services to inspect, edit, and take control. Keep one authoritative world state.
-- Remove embedded model loops, chat, generation providers, and bundled Terrain3D in planned stages. Migrate imports, UIDs, and resource dependencies before removing their current owners.
+- External agents own models, conversations, and asset acquisition. Engine services own imports, UIDs, resource dependencies, and execution. Use native GDExtension for project extensions.
 
 ## Workflow
 

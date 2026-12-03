@@ -35,8 +35,8 @@
 #include "core/templates/safe_refcount.h"
 #include "core/variant/dictionary.h"
 
-#include "modules/solers_ai/core/solers_context_manager.h"
 #include "modules/solers_ai/core/solers_permission_manager.h"
+#include "modules/solers_ai/core/solers_result_limits.h"
 
 #include <functional>
 
@@ -58,10 +58,9 @@ inline bool solers_object_id_from_variant(const Variant &p_value, ObjectID &r_id
 
 struct SolersToolContext {
 	String call_id;
-	String session_id;
 	String project_path;
 	Array mentions;
-	int result_token_budget = SolersContextManager::TOOL_RESULT_MAX_TOKENS;
+	int result_token_budget = SolersResultLimits::TOOL_RESULT_MAX_TOKENS;
 	int approval_id = 0;
 	const SafeFlag *cancel_requested = nullptr;
 	std::function<Dictionary(SolersPermissionManager::Permission, const Dictionary &)> permission_gate;

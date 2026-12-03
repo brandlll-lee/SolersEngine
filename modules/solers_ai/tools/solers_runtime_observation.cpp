@@ -71,10 +71,10 @@
 #include "scene/resources/sky.h"
 #include "servers/rendering/rendering_server.h"
 
-#include "modules/solers_ai/core/solers_context_manager.h"
 #include "modules/solers_ai/core/solers_geometry_facts.h"
 #include "modules/solers_ai/core/solers_path_utils.h"
 #include "modules/solers_ai/core/solers_resource_service.h"
+#include "modules/solers_ai/core/solers_result_limits.h"
 #include "modules/solers_ai/core/solers_tool.h"
 #include "modules/solers_ai/core/solers_trace.h"
 
@@ -129,12 +129,7 @@ void SolersRuntimeObservation::_append_runtime_event(const StringName &p_type, c
 		runtime_events.remove_at(0);
 	}
 	if (p_persist) {
-		Dictionary audit;
-		audit["event_type"] = "runtime_observation";
-		ProjectSettings *project_settings = ProjectSettings::get_singleton();
-		audit["project_path"] = project_settings ? project_settings->get_resource_path() : String();
-		audit["observation"] = event;
-		solers_transcript_write(audit);
+		SOLERS_TRACE("runtime.event", JSON::stringify(event));
 	}
 }
 
@@ -186,7 +181,6 @@ void SolersRuntimeObservation::_runtime_output(const String &p_message, int p_le
 	data["message"] = p_message.left(4096);
 	data["level"] = p_level;
 	data["truncated"] = p_message.length() > 4096;
-	// Ring keeps the evidence; transcript does not need per-line floods.
 	_append_runtime_event(SNAME("output"), data, false);
 }
 
@@ -414,7 +408,7 @@ void SolersRuntimeObservation::_runtime_tree_updated() {
 			if (matched++ < cursor) {
 				continue;
 			}
-			if (!SolersContextManager::append_bounded(nodes, entry, max_results, token_budget, tokens)) {
+			if (!SolersResultLimits::append_bounded(nodes, entry, max_results, token_budget, tokens)) {
 				has_more = true;
 				break;
 			}

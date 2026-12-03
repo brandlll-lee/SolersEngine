@@ -55,7 +55,6 @@ class SolersToolRegistry : public Object {
 	GDCLASS(SolersToolRegistry, Object);
 
 	HashMap<StringName, SolersTool *> tools;
-	HashMap<StringName, StringName> model_name_index;
 	Array tool_catalog;
 	HashMap<StringName, Dictionary> tool_catalog_by_name;
 	uint64_t tool_catalog_revision = 0;
@@ -68,7 +67,6 @@ class SolersToolRegistry : public Object {
 	SolersScriptService *script_service = nullptr;
 	SolersPermissionManager *permission_manager = nullptr;
 
-	static String _make_model_tool_name(const StringName &p_name);
 	static Dictionary _schema(const char *p_json);
 	static Variant _redact_schema_value(const Dictionary &p_schema, const Variant &p_value);
 
@@ -111,9 +109,6 @@ public:
 	Array list_tools() const;
 	Dictionary get_tool_definition(const StringName &p_name) const;
 	uint64_t get_tool_catalog_revision() const { return tool_catalog_revision; }
-	String get_skill_catalog_prompt() const;
-	String get_model_tool_name(const StringName &p_name) const;
-	StringName resolve_model_tool_name(const String &p_model_name) const;
 	Dictionary normalize_tool_args(const StringName &p_name, const Dictionary &p_args) const;
 	Dictionary redact_tool_args_for_audit(const StringName &p_name, const Dictionary &p_args) const;
 	String summarize_tool_result_for_audit(const Dictionary &p_result) const;

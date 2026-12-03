@@ -2368,6 +2368,10 @@ Error GLTFDocument::_parse_images(Ref<GLTFState> p_state, const String &p_base_p
 				// there could be a `.png` image which is actually JPEG), but there's no easy
 				// API for that in Godot, so we'd have to load as a buffer (i.e. embedded in
 				// the material), so we only do that only as fallback.
+				if (ResourceLoader::import && !ResourceLoader::exists(resource_uri)) {
+					const Error import_error = ResourceLoader::import(resource_uri);
+					ERR_FAIL_COND_V_MSG(import_error != OK, import_error, vformat("glTF: Could not import external image: %s", resource_uri));
+				}
 				if (ResourceLoader::exists(resource_uri)) {
 					Ref<Texture2D> texture = ResourceLoader::load(resource_uri, "Texture2D");
 					if (texture.is_valid()) {

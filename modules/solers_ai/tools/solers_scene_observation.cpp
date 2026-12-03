@@ -68,10 +68,10 @@
 #include "scene/resources/sky.h"
 #include "servers/rendering/rendering_server.h"
 
-#include "modules/solers_ai/core/solers_context_manager.h"
 #include "modules/solers_ai/core/solers_geometry_facts.h"
 #include "modules/solers_ai/core/solers_path_utils.h"
 #include "modules/solers_ai/core/solers_resource_service.h"
+#include "modules/solers_ai/core/solers_result_limits.h"
 #include "modules/solers_ai/core/solers_runtime_observation.h"
 #include "modules/solers_ai/core/solers_script_context.h"
 #include "modules/solers_ai/core/solers_tool.h"

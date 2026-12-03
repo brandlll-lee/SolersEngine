@@ -48,10 +48,10 @@
 #include "scene/main/node.h"
 #include "scene/main/scene_tree.h"
 
-#include "modules/solers_ai/core/solers_context_manager.h"
 #include "modules/solers_ai/core/solers_project_observation.h"
 #include "modules/solers_ai/core/solers_reflection_service.h"
 #include "modules/solers_ai/core/solers_resource_service.h"
+#include "modules/solers_ai/core/solers_result_limits.h"
 #include "modules/solers_ai/core/solers_runtime_observation.h"
 #include "modules/solers_ai/core/solers_scene_observation.h"
 #include "modules/solers_ai/core/solers_script_service.h"
@@ -88,7 +88,7 @@ Dictionary SolersToolRegistry::_inspect_engine(const Dictionary &p_args) {
 		}
 		Dictionary class_data = inspected.get("data", Dictionary());
 		class_data["request_index"] = cursor;
-		if (!SolersContextManager::append_bounded(inspected_classes, class_data, p_args.get("max_results", 32), SolersContextManager::TOOL_RESULT_MAX_TOKENS, tokens)) {
+		if (!SolersResultLimits::append_bounded(inspected_classes, class_data, p_args.get("max_results", 32), SolersResultLimits::TOOL_RESULT_MAX_TOKENS, tokens)) {
 			break;
 		}
 	}

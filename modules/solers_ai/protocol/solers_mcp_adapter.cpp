@@ -165,7 +165,6 @@ void SolersMCPAdapter::poll() {
 		pending_tool_requests.remove_at(0);
 		SolersToolContext context;
 		context.call_id = active_tool_request.get("call_id", String());
-		context.session_id = "mcp";
 		context.project_path = ProjectSettings::get_singleton() ? ProjectSettings::get_singleton()->get_resource_path() : String();
 		const Dictionary arguments = active_tool_request.get("arguments", Dictionary());
 		const int requested_timeout = (int)arguments.get("timeout_msec", 600000);

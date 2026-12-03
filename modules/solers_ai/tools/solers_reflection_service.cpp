@@ -46,10 +46,10 @@
 #include "editor/file_system/editor_file_system.h"
 
 #include "modules/modules_enabled.gen.h"
-#include "modules/solers_ai/core/solers_context_manager.h"
 #include "modules/solers_ai/core/solers_geometry_facts.h"
 #include "modules/solers_ai/core/solers_path_utils.h"
 #include "modules/solers_ai/core/solers_resource_service.h"
+#include "modules/solers_ai/core/solers_result_limits.h"
 #include "modules/solers_ai/core/solers_tool.h"
 #ifdef MODULE_CSG_ENABLED
 #include "modules/csg/csg_shape.h"
@@ -421,8 +421,8 @@ Dictionary SolersReflectionService::introspect_class(const Dictionary &p_args) {
 		return matched_member_count++ >= member_cursor && emitted_member_count < max_members && !full;
 	};
 	auto accept_member = [&](const Variant &p_member) {
-		const int cost = SolersContextManager::estimate_tokens(JSON::stringify(p_member));
-		if (emitted_member_count > 0 && result_tokens + cost > SolersContextManager::TOOL_RESULT_MAX_TOKENS) {
+		const int cost = SolersResultLimits::estimate_tokens(JSON::stringify(p_member));
+		if (emitted_member_count > 0 && result_tokens + cost > SolersResultLimits::TOOL_RESULT_MAX_TOKENS) {
 			full = true;
 			return false;
 		}

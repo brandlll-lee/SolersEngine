@@ -32,22 +32,12 @@
 
 namespace ForceLink {
 
-void force_link_test_solers_agent();
-void force_link_test_solers_assets();
-void force_link_test_solers_editor();
-void force_link_test_solers_llm();
 void force_link_test_solers_project();
-void force_link_test_solers_provider();
 void force_link_test_solers_tools();
 
 struct SolersTests {
 	SolersTests() {
-		force_link_test_solers_agent();
-		force_link_test_solers_assets();
-		force_link_test_solers_editor();
-		force_link_test_solers_llm();
 		force_link_test_solers_project();
-		force_link_test_solers_provider();
 		force_link_test_solers_tools();
 	}
 };

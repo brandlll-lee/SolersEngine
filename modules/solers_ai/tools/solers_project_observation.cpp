@@ -71,10 +71,10 @@
 #include "scene/resources/sky.h"
 #include "servers/rendering/rendering_server.h"
 
-#include "modules/solers_ai/core/solers_context_manager.h"
 #include "modules/solers_ai/core/solers_geometry_facts.h"
 #include "modules/solers_ai/core/solers_path_utils.h"
 #include "modules/solers_ai/core/solers_resource_service.h"
+#include "modules/solers_ai/core/solers_result_limits.h"
 #include "modules/solers_ai/core/solers_tool.h"
 #include "modules/solers_ai/core/solers_trace.h"
 
@@ -125,11 +125,11 @@ Dictionary SolersProjectObservation::get_project_info() const {
 	info["files_ready"] = files_ready;
 	info["file_count"] = files.size();
 	Array inventory;
-	const int inventory_budget = MAX(1, SolersContextManager::TOOL_RESULT_MAX_TOKENS / 8);
+	const int inventory_budget = MAX(1, SolersResultLimits::TOOL_RESULT_MAX_TOKENS / 8);
 	for (int i = 0; i < files.size(); i++) {
 		Array candidate = inventory;
 		candidate.push_back(files[i]);
-		if (SolersContextManager::estimate_tokens(JSON::stringify(candidate, "", false, true)) > inventory_budget) {
+		if (SolersResultLimits::estimate_tokens(JSON::stringify(candidate, "", false, true)) > inventory_budget) {
 			break;
 		}
 		inventory = candidate;
@@ -235,14 +235,14 @@ Dictionary SolersProjectObservation::inspect_project_delivery(const Dictionary &
 			hashes[sha] = group;
 		}
 		if (!reachable.has(path)) {
-			truncated |= !SolersContextManager::append_bounded(unreferenced, Dictionary({ { "path", path } }), INT32_MAX, p_token_budget, report_tokens);
+			truncated |= !SolersResultLimits::append_bounded(unreferenced, Dictionary({ { "path", path } }), INT32_MAX, p_token_budget, report_tokens);
 		}
 	}
 	Array duplicate_groups;
 	for (const Variant *sha = hashes.next(nullptr); sha; sha = hashes.next(sha)) {
 		const Array paths = hashes[*sha];
 		if (paths.size() > 1) {
-			truncated |= !SolersContextManager::append_bounded(duplicate_groups, Dictionary({ { "sha256", *sha }, { "paths", paths } }), INT32_MAX, p_token_budget, report_tokens);
+			truncated |= !SolersResultLimits::append_bounded(duplicate_groups, Dictionary({ { "sha256", *sha }, { "paths", paths } }), INT32_MAX, p_token_budget, report_tokens);
 		}
 	}
 
@@ -629,7 +629,7 @@ Dictionary SolersProjectObservation::search_project(const Dictionary &p_args, in
 			if (String(files[i]).findn(query) < 0 || match_index++ < cursor) {
 				continue;
 			}
-			if (!SolersContextManager::append_bounded(results, _solers_project_result(files[i]), max_results, p_token_budget, result_tokens)) {
+			if (!SolersResultLimits::append_bounded(results, _solers_project_result(files[i]), max_results, p_token_budget, result_tokens)) {
 				truncated = true;
 				break;
 			}
@@ -670,7 +670,7 @@ Dictionary SolersProjectObservation::search_project(const Dictionary &p_args, in
 					match["line"] = line_index + 1;
 					match["column"] = column + 1;
 					match["preview"] = line.strip_edges().left(240);
-					if (!SolersContextManager::append_bounded(results, match, max_results, p_token_budget, result_tokens)) {
+					if (!SolersResultLimits::append_bounded(results, match, max_results, p_token_budget, result_tokens)) {
 						truncated = true;
 						break;
 					}
@@ -754,7 +754,7 @@ Dictionary SolersProjectObservation::read_project_file(const String &p_path, int
 	while (returned < line_count && !file->eof_reached()) {
 		const String next = file->get_line();
 		const String candidate = content + (content.is_empty() ? String() : "\n") + next;
-		if (!content.is_empty() && SolersContextManager::estimate_tokens(candidate) > MAX(1, p_token_budget)) {
+		if (!content.is_empty() && SolersResultLimits::estimate_tokens(candidate) > MAX(1, p_token_budget)) {
 			break;
 		}
 		content = candidate;

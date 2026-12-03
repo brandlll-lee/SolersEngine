@@ -47,3 +47,22 @@ Use `SolersImportService.new().import_file({"path": "res://texture.png"})` to ru
 Use `SolersScriptService.new().start_script("scene", {"target_path": "res://world.tscn", "source": source}, call_id)` for a scene transaction. The source extends `RefCounted` and defines `run(ctx)`. Modify `ctx.get_subject()` and call `ctx.mark_changed()`. Poll `poll_authority_script(result.data.poll_args)` while its status is `pending`, then call `complete_authority_script` with the same arguments. Conflicting file or editor changes reject publication.
 
 These services run without `EditorNode` or a model session. In the editor, scene publication uses the existing editor history.
+
+## Shared execution
+
+```gdscript
+var runtime = SolersRuntime.new()
+root.add_child(runtime)
+var started = runtime.start_call("read", {"path": "res://world.tscn"}, "read-1")
+if started.ok:
+    var result = runtime.poll_call("read-1")
+    while result.get("data", {}).get("status", "") == "pending":
+        await process_frame
+        result = runtime.poll_call("read-1")
+    print(JSON.stringify(result))
+runtime.free()
+```
+
+`list_tools()` returns the actual catalog. `get_permissions().list_pending_requests()` exposes approval requests. The host can approve or reject a request. `cancel_call(call_id)` only cancels that script's current call. A terminal result is read once; a second read reports `CALL_NOT_FOUND`. The default timeout is 30 seconds. Pass a positive millisecond timeout as the fourth `start_call` argument.
+
+`start_rpc(args)` starts the existing authenticated local RPC transport. It shares the executor with script calls and retains its current wire protocol. `stop_rpc()` stops that listener. Adding the runtime Node to the tree polls it each frame; an unattached host must call `poll()`.

@@ -33,7 +33,6 @@
 #include "core/io/json.h"
 #include "core/object/class_db.h"
 
-#include "modules/solers_ai/core/solers_builtin_skills.h"
 #include "modules/solers_ai/core/solers_project_observation.h"
 #include "modules/solers_ai/core/solers_reflection_service.h"
 #include "modules/solers_ai/core/solers_resource_service.h"
@@ -52,9 +51,6 @@ void SolersToolRegistry::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_permission_manager", "permission_manager"), &SolersToolRegistry::set_permission_manager);
 	ClassDB::bind_method(D_METHOD("register_default_tools"), &SolersToolRegistry::register_default_tools);
 	ClassDB::bind_method(D_METHOD("list_tools"), &SolersToolRegistry::list_tools);
-	ClassDB::bind_method(D_METHOD("get_skill_catalog_prompt"), &SolersToolRegistry::get_skill_catalog_prompt);
-	ClassDB::bind_method(D_METHOD("get_model_tool_name", "name"), &SolersToolRegistry::get_model_tool_name);
-	ClassDB::bind_method(D_METHOD("resolve_model_tool_name", "model_name"), &SolersToolRegistry::resolve_model_tool_name);
 	ClassDB::bind_method(D_METHOD("call_tool", "name", "args"), &SolersToolRegistry::call_tool);
 	ClassDB::bind_method(D_METHOD("get_tool_count"), &SolersToolRegistry::get_tool_count);
 }
@@ -76,34 +72,6 @@ Dictionary SolersToolRegistry::_error(const String &p_code, const String &p_mess
 	result["ok"] = false;
 	result["error"] = error;
 	return result;
-}
-
-String SolersToolRegistry::_make_model_tool_name(const StringName &p_name) {
-	const String name = String(p_name);
-	String out;
-	bool previous_was_separator = false;
-	for (int i = 0; i < name.length(); i++) {
-		const char32_t c = name[i];
-		const bool allowed = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-';
-		if (allowed) {
-			out += String::chr(c);
-			previous_was_separator = false;
-		} else if (!previous_was_separator) {
-			out += "_";
-			previous_was_separator = true;
-		}
-	}
-	out = out.strip_edges();
-	while (out.begins_with("_")) {
-		out = out.substr(1);
-	}
-	while (out.ends_with("_")) {
-		out = out.substr(0, out.length() - 1);
-	}
-	if (out.is_empty()) {
-		return "tool";
-	}
-	return out;
 }
 
 Dictionary SolersToolRegistry::_schema(const char *p_json) {
@@ -527,7 +495,6 @@ void SolersToolRegistry::_clear_tools() {
 		memdelete(entry.value);
 	}
 	tools.clear();
-	model_name_index.clear();
 	tool_catalog.clear();
 	tool_catalog_by_name.clear();
 }
@@ -548,13 +515,6 @@ void SolersToolRegistry::_register(SolersTool *p_tool) {
 		memdelete(p_tool);
 		return;
 	}
-	const StringName model_name = StringName(_make_model_tool_name(name));
-	if (model_name_index.has(model_name)) {
-		ERR_PRINT(vformat("Solers model tool name collision: %s maps to both %s and %s.", String(model_name), String(model_name_index[model_name]), String(name)));
-		memdelete(p_tool);
-		return;
-	}
-	model_name_index[model_name] = name;
 	tools[name] = p_tool;
 }
 
@@ -602,7 +562,6 @@ void SolersToolRegistry::register_tool(SolersTool *p_tool) {
 Dictionary SolersToolRegistry::_tool_to_dictionary(const SolersTool *p_tool) const {
 	Dictionary tool;
 	tool["name"] = String(p_tool->name());
-	tool["model_name"] = _make_model_tool_name(p_tool->name());
 	tool["description"] = p_tool->description();
 	tool["input_schema"] = p_tool->parameters_schema();
 	return tool;
@@ -634,23 +593,6 @@ Array SolersToolRegistry::list_tools() const {
 Dictionary SolersToolRegistry::get_tool_definition(const StringName &p_name) const {
 	const Dictionary *definition = tool_catalog_by_name.getptr(p_name);
 	return definition ? *definition : Dictionary();
-}
-
-String SolersToolRegistry::get_skill_catalog_prompt() const {
-	return SolersBuiltinSkills::build_catalog_prompt();
-}
-
-String SolersToolRegistry::get_model_tool_name(const StringName &p_name) const {
-	return tools.has(p_name) ? _make_model_tool_name(p_name) : String();
-}
-
-StringName SolersToolRegistry::resolve_model_tool_name(const String &p_model_name) const {
-	const StringName model_name = StringName(p_model_name);
-	const StringName *canonical = model_name_index.getptr(model_name);
-	if (canonical) {
-		return *canonical;
-	}
-	return tools.has(model_name) ? model_name : StringName();
 }
 
 Dictionary SolersToolRegistry::normalize_tool_args(const StringName &p_name, const Dictionary &p_args) const {

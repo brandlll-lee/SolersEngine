@@ -116,15 +116,15 @@ jobs:
           platform: windows
           target: ${{ matrix.target }}
 
-      - name: Solers module and editor behavior tests
+      - name: Solers module and native script tests
         if: matrix.compiler == 'msvc' && matrix.target == 'editor'
         shell: pwsh
         run: |
           $editor = (Resolve-Path "${{ matrix.bin }}").Path
           & $editor --headless --test --test-case="*Solers*" --no-colors
-          Push-Location modules/solers_ai/tests/editor_layout_project
-          & $editor --headless --editor --path .
-          Pop-Location
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python modules/solers_ai/tests/native_script_smoke.py $editor
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Save Godot build cache
         uses: ./.github/actions/godot-cache-save
         with:

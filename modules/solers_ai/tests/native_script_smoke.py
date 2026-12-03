@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Exercise native script authoring in separate engine processes."""
 
+import base64
 import json
+import struct
 import subprocess
 import sys
 import tempfile
@@ -63,10 +65,14 @@ func _run():
 	var image = Image.create(8, 8, false, Image.FORMAT_RGBA8)
 	image.fill(Color.RED)
 	assert(image.save_png("res://texture.png") == OK)
+	assert(image.save_png("res://linked.png") == OK)
 	var imported = importer.import_file({"path": "res://texture.png"})
 	assert(imported.ok, str(imported))
 	var model = importer.import_file({"path": "res://model.glb"})
 	assert(model.ok and load("res://model.glb") is PackedScene, str(model))
+	var linked = importer.import_file({"path": "res://linked.gltf"})
+	assert(linked.ok and not linked.data.dependencies.is_empty(), str(linked))
+	assert(FileAccess.file_exists("res://linked.png.import"))
 	var uid = imported.data.uid
 	var repeated = importer.import_file({"path": "res://texture.png"})
 	assert(repeated.ok and repeated.data.uid == uid, str(repeated))
@@ -103,9 +109,72 @@ func _run():
 	quit()
 """
 
+RUNTIME = """extends SceneTree
+
+func rpc_call(peer, request):
+	peer.put_data((JSON.stringify(request) + "\\n").to_utf8_buffer())
+	var text = ""
+	var deadline = Time.get_ticks_msec() + 5000
+	while not text.contains("\\n"):
+		assert(Time.get_ticks_msec() < deadline, "RPC response timeout")
+		await process_frame
+		peer.poll()
+		if peer.get_available_bytes() > 0:
+			text += peer.get_utf8_string(peer.get_available_bytes())
+	return JSON.parse_string(text)
+
+func _initialize():
+	_run.call_deferred()
+
+func _run():
+	var runtime = SolersRuntime.new()
+	root.add_child(runtime)
+	assert(not runtime.list_tools().is_empty())
+	assert(runtime.start_call("read", {"path": "res://world.tscn"}, "read-1").ok)
+	assert(not runtime.start_call("read", {"path": "res://world.tscn"}, "read-2").ok)
+	runtime.cancel_call("another-call")
+	var read = runtime.poll_call("read-1")
+	assert(read.ok and read.call_id == "read-1" and read.data.content.contains("Box"), str(read))
+	assert(not runtime.poll_call("read-1").ok)
+	assert(runtime.start_call("edit", {"operation": "create", "path": "res://note.txt", "content": "native"}, "write-1").ok)
+	var pending = runtime.poll_call("write-1")
+	assert(pending.ok and pending.data.status == "pending" and pending.data.approval_id > 0)
+	assert(runtime.get_permissions().approve_request(pending.data.approval_id))
+	var written = runtime.poll_call("write-1")
+	assert(written.ok and FileAccess.get_file_as_string("res://note.txt") == "native", str(written))
+	assert(runtime.start_call("read", {"path": "res://note.txt"}, "cancel-1").ok)
+	runtime.cancel_call("cancel-1")
+	assert(runtime.poll_call("cancel-1").error.code == "TOOL_CANCELLED")
+	assert(runtime.start_call("read", {"path": "res://note.txt"}, "timeout-1", 1).ok)
+	OS.delay_msec(5)
+	assert(runtime.poll_call("timeout-1").error.code == "TOOL_TIMEOUT")
+	var server = runtime.start_rpc({"port": 0})
+	assert(server.ok, str(server))
+	var peer = StreamPeerTCP.new()
+	assert(peer.connect_to_host("127.0.0.1", server.data.port) == OK)
+	while peer.get_status() == StreamPeerTCP.STATUS_CONNECTING:
+		await process_frame
+		peer.poll()
+	var denied = await rpc_call(peer, {"jsonrpc": "2.0", "id": 1, "method": "ping"})
+	assert(denied.error.code == -32001, str(denied))
+	var response = await rpc_call(peer, {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"sessionToken": server.data.session_token, "name": "read", "arguments": {"path": "res://note.txt"}}})
+	assert(response.result.structuredContent.ok and response.result.structuredContent.data.content == "native", str(response))
+	peer.disconnect_from_host()
+	assert(runtime.stop_rpc().ok)
+	runtime.free()
+	print(JSON.stringify({"runtime": true, "approval": true, "cancel": true, "timeout": true, "editor": Engine.is_editor_hint()}))
+	quit()
+"""
+
+
 VERIFY_IMPORT = """extends SceneTree
 
 func _initialize():
+	var model = load("res://linked.gltf").instantiate()
+	var meshes = model.find_children("*", "MeshInstance3D", true, false)
+	assert(not meshes.is_empty())
+	assert(meshes[0].mesh.surface_get_material(0).albedo_texture.resource_path == "res://linked.png")
+	model.free()
 	var config = ConfigFile.new()
 	assert(config.load("res://texture.png.import") == OK)
 	var uid = config.get_value("remap", "uid")
@@ -127,15 +196,24 @@ func _enter_tree():
 
 
 def run(editor: Path, project: Path, script: str, *options: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
+    process = subprocess.Popen(
         [str(editor), "--headless", "--path", str(project), "--script", script, *options],
-        capture_output=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
         text=True,
         encoding="utf-8",
         errors="replace",
-        timeout=30,
-        check=False,
     )
+    try:
+        stdout, stderr = process.communicate(timeout=30)
+    except subprocess.TimeoutExpired:
+        if sys.platform == "win32":
+            subprocess.run(["taskkill", "/PID", str(process.pid), "/T", "/F"], capture_output=True, check=False)
+        else:
+            process.kill()
+        stdout, stderr = process.communicate()
+        raise AssertionError(f"Native script timed out: {script}\n{stdout}\n{stderr}") from None
+    return subprocess.CompletedProcess(process.args, process.returncode, stdout, stderr)
 
 
 def result(process: subprocess.CompletedProcess[str]) -> dict[str, object]:
@@ -159,12 +237,21 @@ def main() -> None:
         (plugin / "plugin.cfg").write_text('[plugin]\nname="Probe"\nscript="probe.gd"\n', encoding="utf-8")
         (plugin / "probe.gd").write_text(EDITOR_TRAP, encoding="utf-8")
         (project / "create.gd").write_text(CREATE, encoding="utf-8")
-        (project / "model.glb").write_bytes(
-            (Path(__file__).resolve().parents[3] / "tests/data/models/suzanne.glb").read_bytes()
+        model_bytes = (Path(__file__).resolve().parents[3] / "tests/data/models/suzanne.glb").read_bytes()
+        (project / "model.glb").write_bytes(model_bytes)
+        json_size = struct.unpack_from("<I", model_bytes, 12)[0]
+        model_data = json.loads(model_bytes[20 : 20 + json_size])
+        binary_size = struct.unpack_from("<I", model_bytes, 20 + json_size)[0]
+        binary_data = model_bytes[28 + json_size : 28 + json_size + binary_size]
+        model_data["buffers"][0]["uri"] = (
+            "data:application/octet-stream;base64," + base64.b64encode(binary_data).decode()
         )
+        model_data["images"] = [{"uri": "linked.png"}]
+        (project / "linked.gltf").write_text(json.dumps(model_data), encoding="utf-8")
         (project / "inspect.gd").write_text(INSPECT, encoding="utf-8")
         (project / "author.gd").write_text(AUTHOR, encoding="utf-8")
         (project / "verify_import.gd").write_text(VERIFY_IMPORT, encoding="utf-8")
+        (project / "runtime.gd").write_text(RUNTIME, encoding="utf-8")
         (project / "invalid.gd").write_text("extends SceneTree\nfunc _initialize(:\n", encoding="utf-8")
         (project / "error.gd").write_text(
             'extends SceneTree\nfunc _initialize():\n\tprinterr("expected failure")\n\tquit(7)\n',
@@ -178,6 +265,8 @@ def main() -> None:
         assert authoring["imported"] and authoring["edited"] and authoring["conflict"] and not authoring["editor"]
         persisted = result(run(editor, project, "res://verify_import.gd"))
         assert persisted == {"reloaded": True, "uid": authoring["uid"], "editor": False}, persisted
+        runtime = result(run(editor, project, "res://runtime.gd"))
+        assert runtime == {"runtime": True, "approval": True, "cancel": True, "timeout": True, "editor": False}
         assert not (project / "editor_started").exists(), "An editor plugin ran during script execution"
         invalid = run(editor, project, "res://invalid.gd", "--check-only")
         assert invalid.returncode != 0, invalid.stdout + invalid.stderr
@@ -188,6 +277,7 @@ def main() -> None:
                 "create": created,
                 "reload": reloaded,
                 "authoring": authoring,
+                "runtime": runtime,
                 "parse_error_exit": invalid.returncode,
                 "explicit_error_exit": failed.returncode,
             })

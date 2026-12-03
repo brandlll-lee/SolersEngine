@@ -69,10 +69,10 @@
 #include "scene/resources/sky.h"
 #include "servers/rendering/rendering_server.h"
 
-#include "modules/solers_ai/core/solers_context_manager.h"
 #include "modules/solers_ai/core/solers_geometry_facts.h"
 #include "modules/solers_ai/core/solers_path_utils.h"
 #include "modules/solers_ai/core/solers_resource_service.h"
+#include "modules/solers_ai/core/solers_result_limits.h"
 #include "modules/solers_ai/core/solers_scene_observation.h"
 #include "modules/solers_ai/core/solers_tool.h"
 #include "modules/solers_ai/core/solers_trace.h"
@@ -210,7 +210,7 @@ Dictionary SolersSceneObservation::query_scene_nodes(const Dictionary &p_args, i
 			continue;
 		}
 		Dictionary entry = _solers_node_identity(node, edited_root);
-		if (!SolersContextManager::append_bounded(nodes, entry, max_results, p_token_budget, tokens)) {
+		if (!SolersResultLimits::append_bounded(nodes, entry, max_results, p_token_budget, tokens)) {
 			has_more = true;
 			break;
 		}

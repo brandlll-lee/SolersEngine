@@ -81,7 +81,11 @@ Dictionary SolersImportService::import_file(const Dictionary &p_args) {
 	importer->get_import_options(target.value, &definitions);
 	const Dictionary supplied = p_args.get("options", Dictionary());
 	for (const ResourceImporter::ImportOption &option : definitions) {
-		options[option.option.name] = supplied.get(option.option.name, previous->get_value("params", option.option.name, option.default_value));
+		Variant value = option.default_value;
+		if (previous->has_section_key("params", option.option.name)) {
+			value = previous->get_value("params", option.option.name);
+		}
+		options[option.option.name] = supplied.get(option.option.name, value);
 	}
 	for (const Variant *key = supplied.next(nullptr); key; key = supplied.next(key)) {
 		if (!options.has(StringName(*key))) {

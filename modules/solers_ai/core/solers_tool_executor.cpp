@@ -56,7 +56,7 @@ void SolersToolExecutor::configure(SolersToolRegistry *p_registry, SolersPermiss
 
 bool SolersToolExecutor::_prepare(const Dictionary &p_arguments) {
 	if (!registry) {
-		_finish(_error("AGENT_UNCONFIGURED", "SolersToolRegistry is unavailable.", false));
+		_finish(_error("EXECUTOR_UNCONFIGURED", "SolersToolRegistry is unavailable.", false));
 		return false;
 	}
 	SolersPreparedToolCall call;
