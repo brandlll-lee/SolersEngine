@@ -131,10 +131,9 @@ Push-Location modules/solers_ai/tests/editor_layout_project
 & $editor --headless --path . --test --test-case="*Solers*" --no-colors
 & $editor --headless --editor --path .
 Pop-Location
-python modules/solers_ai/tests/terrain3d_smoke.py $editor
 ```
 
-这些命令运行 CI 使用的单元测试、真实编辑器生命周期测试和内置 Terrain3D 契约测试。
+这些命令运行 CI 使用的单元测试和真实编辑器生命周期测试。
 
 ## 跟踪 Godot 上游
 

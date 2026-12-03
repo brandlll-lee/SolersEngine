@@ -10,6 +10,15 @@ External agents create, save, reload, run, and inspect games through native scri
 2. Independent authoring services, including scene commits and resource imports.
 3. Runtime observation and human tools using the same services.
 
+## Current work
+
+1. Remove bundled terrain downloads, locks, install exceptions, tests, and packaging. Keep project addons intact. Verify the build and remaining addon contracts.
+2. Register authoring services independently of the editor. Exercise scene edits, conflict checks, resource persistence, and imports from native scripts without a chat session or EditorNode.
+3. Remove online generation providers and their UI after separating local imports. Verify imported resources, UIDs, and dependencies.
+4. Remove embedded model loops, chat, provider setup, and their unused dependencies. Keep shared execution, diagnostics, and human inspection. Run native authoring and remaining engine tests.
+
+Complete and commit each unit after its checks pass. Build with `./solers_build.bat accesskit=no d3d12=no`; unavailable platform drivers remain outside this verification. Preserve pre-existing edits before retiring their files.
+
 ## Stage 1
 
 Scope: move the shared tool executor from the model session to its runtime owner. Preserve serial admission, permissions, cancellation, timeout, and terminal receipts. Exercise native `--headless --script` with real scene and resource files. Reuse existing entry points rather than add a CLI wrapper.

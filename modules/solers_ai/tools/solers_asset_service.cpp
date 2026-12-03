@@ -60,64 +60,10 @@
 #include "modules/solers_ai/core/solers_geometry_facts.h"
 #include "modules/solers_ai/core/solers_path_utils.h"
 #include "modules/solers_ai/core/solers_secret_store.h"
-#include "modules/solers_ai/generated/terrain3d_lock.gen.h"
 #include "modules/solers_ai/plugins/solers_plugin.h"
 #include "modules/zip/zip_reader.h"
 
 static constexpr const char *SOLERS_PLUGIN_LOCK_PATH = "res://.solers/plugins.lock.json";
-static constexpr const char *SOLERS_TERRAIN3D_ID = "terrain3d";
-
-static Dictionary _solers_terrain3d_agent_contract() {
-	Dictionary contract;
-	contract["schema_version"] = 1;
-	contract["plugin_id"] = SOLERS_TERRAIN3D_ID;
-	contract["version"] = SOLERS_TERRAIN3D_VERSION;
-	contract["summary"] = "Terrain3D owns terrain data, regions, materials, assets, instancing, collision, and clipmap rendering. A terrain is not ready until data_directory is set and its managed Terrain3DData contains at least one region.";
-	Array entry_classes;
-	entry_classes.push_back("Terrain3D");
-	entry_classes.push_back("Terrain3DData");
-	entry_classes.push_back("Terrain3DRegion");
-	entry_classes.push_back("Terrain3DMaterial");
-	entry_classes.push_back("Terrain3DAssets");
-	contract["entry_classes"] = entry_classes;
-	Array capabilities;
-	Dictionary terrain;
-	terrain["name"] = "editable_terrain";
-	terrain["description"] = "Region-based height, control, color, material, foliage, collision, and LOD data.";
-	capabilities.push_back(terrain);
-	contract["capabilities"] = capabilities;
-	Array workflow;
-	workflow.push_back("Create a Terrain3D node, set an empty data_directory and region_size, then use the node-owned data, material, and instancer objects; do not construct or save Terrain3DData as a standalone resource.");
-	workflow.push_back("Import a 16/32-bit height Image through Terrain3DData.import_images, persist regions with save_directory(data_directory), then verify get_region_count is positive and region files reload before adding materials or foliage.");
-	workflow.push_back("Only after the data stage passes, configure material layers, collision, navigation, instancing, camera, lighting, and runtime validation.");
-	contract["workflow"] = workflow;
-	Array validation;
-	validation.push_back("All declared entry classes are registered and the editor plugin is enabled.");
-	validation.push_back("Terrain3DData reports at least one region and the per-region resources reload from data_directory.");
-	validation.push_back("The terrain scene reloads, shaders compile, and EngineDebugger starts without Terrain3D errors.");
-	contract["validation"] = validation;
-	return contract;
-}
-
-static Dictionary _solers_terrain3d_package() {
-	Dictionary package;
-	package["source"] = "bundled";
-	package["plugin_id"] = SOLERS_TERRAIN3D_ID;
-	package["asset_id"] = "3892";
-	package["title"] = "Terrain3D";
-	package["author"] = "TokisanGames";
-	package["version"] = SOLERS_TERRAIN3D_VERSION;
-	package["sha256"] = SOLERS_TERRAIN3D_SHA256;
-	package["license"] = "MIT";
-	package["godot_version"] = "4.4+";
-	package["browse_url"] = "https://github.com/TokisanGames/Terrain3D";
-	package["documentation_url"] = "https://terrain3d.readthedocs.io/en/stable/";
-	package["description"] = "Verified first-party Terrain3D package for large editable terrain, LOD, material painting, holes, foliage, collisions, and heightmap import.";
-	package["trusted"] = true;
-	package["_agent_contract"] = _solers_terrain3d_agent_contract();
-	return package;
-}
-
 static String _solers_plugin_key(const String &p_source, const String &p_plugin_id) {
 	return p_source.to_lower() + ":" + p_plugin_id.to_lower();
 }
@@ -128,18 +74,6 @@ static String _solers_addon_inspection_key(const String &p_source, const String 
 
 static String _solers_plugin_cache_root() {
 	return EditorPaths::get_singleton()->get_cache_dir().path_join("solers/plugins");
-}
-
-static String _solers_terrain3d_archive_path() {
-	const String override_path = OS::get_singleton()->get_environment("SOLERS_TERRAIN3D_ARCHIVE").strip_edges();
-	if (!override_path.is_empty() && FileAccess::exists(override_path)) {
-		return override_path;
-	}
-	const String bundled = OS::get_singleton()->get_executable_path().get_base_dir().path_join("solers_bundles").path_join(SOLERS_TERRAIN3D_ARCHIVE);
-	if (FileAccess::exists(bundled)) {
-		return bundled;
-	}
-	return String();
 }
 
 static Dictionary _solers_inspect_plugin_archive(const String &p_archive_path, bool p_allow_strip_toplevel) {
@@ -1194,15 +1128,6 @@ Dictionary SolersAssetService::generate_for_session(const Dictionary &p_args, co
 	return _generate(p_args, p_session_id);
 }
 
-bool SolersAssetService::is_trusted_addon(const Dictionary &p_args) {
-	if (String(p_args.get("source", String())).to_lower() != "bundled" || String(p_args.get("plugin_id", String())).to_lower() != SOLERS_TERRAIN3D_ID) {
-		return false;
-	}
-	const String version = String(p_args.get("version", String()));
-	const String sha256 = String(p_args.get("sha256", String())).to_lower();
-	return (version.is_empty() || version == String(SOLERS_TERRAIN3D_VERSION)) && (sha256.is_empty() || sha256 == String(SOLERS_TERRAIN3D_SHA256));
-}
-
 Dictionary SolersAssetService::addon_search(const Dictionary &p_args, const SafeFlag *p_cancel_requested) {
 	const String query = String(p_args.get("query", String())).strip_edges();
 	if (query.is_empty()) {
@@ -1210,10 +1135,6 @@ Dictionary SolersAssetService::addon_search(const Dictionary &p_args, const Safe
 	}
 	const int limit = CLAMP((int)p_args.get("limit", 20), 1, 50);
 	Array plugins;
-	const Dictionary trusted = _solers_terrain3d_package();
-	if (String(trusted.get("title", String())).to_lower().contains(query.to_lower()) || String(trusted.get("description", String())).to_lower().contains(query.to_lower())) {
-		plugins.push_back(trusted);
-	}
 
 	const String url = vformat("https://godotengine.org/asset-library/api/asset?godot_version=%d.%d&filter=%s&page=0&max_results=%d", GODOT_VERSION_MAJOR, GODOT_VERSION_MINOR, query.uri_encode(), limit);
 	const Dictionary response = SolersPlugin::http_request(HTTPClient::METHOD_GET, url, Vector<String>(), PackedByteArray(), 60000, 4 * 1024 * 1024, p_cancel_requested);
@@ -1228,9 +1149,6 @@ Dictionary SolersAssetService::addon_search(const Dictionary &p_args, const Safe
 			break;
 		}
 		const Dictionary asset = value;
-		if (String(asset.get("asset_id", String())) == "3892") {
-			continue;
-		}
 		Dictionary plugin;
 		plugin["source"] = "assetlib";
 		plugin["plugin_id"] = asset.get("asset_id", String());
@@ -1255,76 +1173,61 @@ Dictionary SolersAssetService::addon_search(const Dictionary &p_args, const Safe
 Dictionary SolersAssetService::addon_inspect(const Dictionary &p_args, const SafeFlag *p_cancel_requested) {
 	const String source = String(p_args.get("source", String())).strip_edges().to_lower();
 	const String plugin_id = String(p_args.get("plugin_id", String())).strip_edges().to_lower();
-	if ((source != "bundled" && source != "assetlib") || plugin_id.is_empty()) {
-		return _error("INVALID_ARGUMENT", "Plugin inspection requires source bundled or assetlib and an exact plugin_id.");
+	if (source != "assetlib" || plugin_id.is_empty()) {
+		return _error("INVALID_ARGUMENT", "Plugin inspection requires source assetlib and an exact plugin_id.");
 	}
 
 	Dictionary plugin_metadata;
 	String archive_path;
 	String expected_sha256;
-	const bool trusted = source == "bundled";
-	if (trusted) {
-		if (plugin_id != SOLERS_TERRAIN3D_ID) {
-			return _error("PLUGIN_NOT_FOUND", vformat("Unknown bundled plugin: %s", plugin_id));
+	const Dictionary response = SolersPlugin::http_request(HTTPClient::METHOD_GET, "https://godotengine.org/asset-library/api/asset/" + plugin_id.uri_encode(), Vector<String>(), PackedByteArray(), 60000, 4 * 1024 * 1024, p_cancel_requested);
+	if (!(bool)response.get("ok", false)) {
+		const Dictionary error = response.get("error", Dictionary());
+		return _error(String(error.get("code", String())) == "HTTP_CANCELLED" ? "TOOL_CANCELLED" : "PLUGIN_INSPECTION_FAILED", String(error.get("message", "Godot Asset Library inspection failed.")));
+	}
+	const Dictionary detail = SolersPlugin::parse_json_body(response);
+	if (detail.is_empty() || String(detail.get("type", String())) != "addon" || String(detail.get("download_url", String())).is_empty()) {
+		return _error("PLUGIN_NOT_FOUND", "The requested Asset Library entry is not an installable addon.");
+	}
+	const PackedStringArray required_version = String(detail.get("godot_version", String())).split(".", false);
+	if (required_version.size() >= 2 && (required_version[0].to_int() != GODOT_VERSION_MAJOR || required_version[1].to_int() > GODOT_VERSION_MINOR)) {
+		return _error("PLUGIN_INCOMPATIBLE", vformat("Plugin requires Godot %s, but this editor is %d.%d.", detail.get("godot_version", String()), GODOT_VERSION_MAJOR, GODOT_VERSION_MINOR), false);
+	}
+	plugin_metadata["source"] = source;
+	plugin_metadata["plugin_id"] = plugin_id;
+	plugin_metadata["asset_id"] = plugin_id;
+	plugin_metadata["title"] = detail.get("title", String());
+	plugin_metadata["author"] = detail.get("author", String());
+	plugin_metadata["version"] = detail.get("version_string", String());
+	plugin_metadata["source_version"] = detail.get("version", String());
+	plugin_metadata["license"] = detail.get("cost", String());
+	plugin_metadata["godot_version"] = detail.get("godot_version", String());
+	plugin_metadata["browse_url"] = detail.get("browse_url", String());
+	plugin_metadata["issues_url"] = detail.get("issues_url", String());
+	plugin_metadata["description"] = detail.get("description", String());
+	plugin_metadata["support_level"] = detail.get("support_level", String());
+	plugin_metadata["trusted"] = false;
+	expected_sha256 = String(detail.get("download_hash", String())).to_lower();
+	const String cache_dir = _solers_plugin_cache_root().path_join("assetlib").path_join(SolersPlugin::safe_slug(plugin_id)).path_join(SolersPlugin::safe_slug(plugin_metadata.get("version", String())));
+	archive_path = cache_dir.path_join("package.zip");
+	if ((bool)p_args.get("refresh", false) || !FileAccess::exists(archive_path)) {
+		const Dictionary download = SolersPlugin::http_request(HTTPClient::METHOD_GET, detail.get("download_url", String()), Vector<String>(), PackedByteArray(), 180000, 512LL * 1024LL * 1024LL, p_cancel_requested);
+		if (!(bool)download.get("ok", false)) {
+			const Dictionary error = download.get("error", Dictionary());
+			return _error(String(error.get("code", String())) == "HTTP_CANCELLED" ? "TOOL_CANCELLED" : "PLUGIN_DOWNLOAD_FAILED", String(error.get("message", "Plugin download failed.")));
 		}
-		plugin_metadata = _solers_terrain3d_package();
-		archive_path = _solers_terrain3d_archive_path();
-		expected_sha256 = plugin_metadata.get("sha256", String());
-		if (archive_path.is_empty()) {
-			return _error("PLUGIN_BUNDLE_MISSING", "The verified Terrain3D bundle is missing. Rebuild Solers or set SOLERS_TERRAIN3D_ARCHIVE to the official archive.", false);
-		}
-	} else {
-		const Dictionary response = SolersPlugin::http_request(HTTPClient::METHOD_GET, "https://godotengine.org/asset-library/api/asset/" + plugin_id.uri_encode(), Vector<String>(), PackedByteArray(), 60000, 4 * 1024 * 1024, p_cancel_requested);
-		if (!(bool)response.get("ok", false)) {
-			const Dictionary error = response.get("error", Dictionary());
-			return _error(String(error.get("code", String())) == "HTTP_CANCELLED" ? "TOOL_CANCELLED" : "PLUGIN_INSPECTION_FAILED", String(error.get("message", "Godot Asset Library inspection failed.")));
-		}
-		const Dictionary detail = SolersPlugin::parse_json_body(response);
-		if (detail.is_empty() || String(detail.get("type", String())) != "addon" || String(detail.get("download_url", String())).is_empty()) {
-			return _error("PLUGIN_NOT_FOUND", "The requested Asset Library entry is not an installable addon.");
-		}
-		const PackedStringArray required_version = String(detail.get("godot_version", String())).split(".", false);
-		if (required_version.size() >= 2 && (required_version[0].to_int() != GODOT_VERSION_MAJOR || required_version[1].to_int() > GODOT_VERSION_MINOR)) {
-			return _error("PLUGIN_INCOMPATIBLE", vformat("Plugin requires Godot %s, but this editor is %d.%d.", detail.get("godot_version", String()), GODOT_VERSION_MAJOR, GODOT_VERSION_MINOR), false);
-		}
-		plugin_metadata["source"] = source;
-		plugin_metadata["plugin_id"] = plugin_id;
-		plugin_metadata["asset_id"] = plugin_id;
-		plugin_metadata["title"] = detail.get("title", String());
-		plugin_metadata["author"] = detail.get("author", String());
-		plugin_metadata["version"] = detail.get("version_string", String());
-		plugin_metadata["source_version"] = detail.get("version", String());
-		plugin_metadata["license"] = detail.get("cost", String());
-		plugin_metadata["godot_version"] = detail.get("godot_version", String());
-		plugin_metadata["browse_url"] = detail.get("browse_url", String());
-		plugin_metadata["issues_url"] = detail.get("issues_url", String());
-		plugin_metadata["description"] = detail.get("description", String());
-		plugin_metadata["support_level"] = detail.get("support_level", String());
-		plugin_metadata["trusted"] = false;
-		expected_sha256 = String(detail.get("download_hash", String())).to_lower();
-		const String cache_dir = _solers_plugin_cache_root().path_join("assetlib").path_join(SolersPlugin::safe_slug(plugin_id)).path_join(SolersPlugin::safe_slug(plugin_metadata.get("version", String())));
-		archive_path = cache_dir.path_join("package.zip");
-		if ((bool)p_args.get("refresh", false) || !FileAccess::exists(archive_path)) {
-			const Dictionary download = SolersPlugin::http_request(HTTPClient::METHOD_GET, detail.get("download_url", String()), Vector<String>(), PackedByteArray(), 180000, 512LL * 1024LL * 1024LL, p_cancel_requested);
-			if (!(bool)download.get("ok", false)) {
-				const Dictionary error = download.get("error", Dictionary());
-				return _error(String(error.get("code", String())) == "HTTP_CANCELLED" ? "TOOL_CANCELLED" : "PLUGIN_DOWNLOAD_FAILED", String(error.get("message", "Plugin download failed.")));
-			}
-			String write_error;
-			if (!SolersPlugin::write_bytes_atomic(archive_path, download.get("body", PackedByteArray()), write_error)) {
-				return _error("PLUGIN_CACHE_WRITE_FAILED", write_error, false);
-			}
+		String write_error;
+		if (!SolersPlugin::write_bytes_atomic(archive_path, download.get("body", PackedByteArray()), write_error)) {
+			return _error("PLUGIN_CACHE_WRITE_FAILED", write_error, false);
 		}
 	}
 
 	const String actual_sha256 = FileAccess::get_sha256(archive_path).to_lower();
 	if (actual_sha256.is_empty() || (!expected_sha256.is_empty() && actual_sha256 != expected_sha256)) {
-		if (!trusted) {
-			DirAccess::remove_absolute(archive_path);
-		}
+		DirAccess::remove_absolute(archive_path);
 		return _error("PLUGIN_HASH_MISMATCH", vformat("Plugin archive SHA-256 mismatch. Expected %s, got %s.", expected_sha256, actual_sha256), false);
 	}
-	Dictionary package = _solers_inspect_plugin_archive(archive_path, !trusted);
+	Dictionary package = _solers_inspect_plugin_archive(archive_path, true);
 	if (!(bool)package.get("ok", false)) {
 		return package;
 	}
@@ -1368,13 +1271,6 @@ Dictionary SolersAssetService::addon_agent_contract(const Dictionary &p_args) co
 		const Dictionary inspection = addon_inspections.get(_solers_addon_inspection_key(source, plugin_id, version, sha256), Dictionary());
 		const Dictionary contract = inspection.get("agent_contract", Dictionary());
 		if (!contract.is_empty()) {
-			return _ok(contract);
-		}
-	}
-	if (source == "bundled" && plugin_id == SOLERS_TERRAIN3D_ID && version == SOLERS_TERRAIN3D_VERSION && sha256 == SOLERS_TERRAIN3D_SHA256) {
-		Dictionary contract;
-		String error;
-		if (_solers_validate_agent_contract(_solers_terrain3d_agent_contract(), plugin_id, SOLERS_TERRAIN3D_VERSION, SOLERS_TERRAIN3D_SHA256, contract, error)) {
 			return _ok(contract);
 		}
 	}
@@ -1434,7 +1330,7 @@ Dictionary SolersAssetService::addon_ensure(const Dictionary &p_args) {
 	const String plugin_id = String(p_args.get("plugin_id", String())).strip_edges().to_lower();
 	const String version = String(p_args.get("version", String())).strip_edges();
 	const String sha256 = String(p_args.get("sha256", String())).strip_edges().to_lower();
-	if ((source != "bundled" && source != "assetlib") || plugin_id.is_empty() || version.is_empty() || sha256.length() != 64) {
+	if (source != "assetlib" || plugin_id.is_empty() || version.is_empty() || sha256.length() != 64) {
 		return _error("INVALID_ARGUMENT", "addon.ensure requires the exact source, plugin_id, version, and SHA-256 returned by addon.inspect.");
 	}
 	const String inspection_key = _solers_addon_inspection_key(source, plugin_id, version, sha256);

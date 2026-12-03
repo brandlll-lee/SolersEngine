@@ -152,10 +152,9 @@ Push-Location modules/solers_ai/tests/editor_layout_project
 & $editor --headless --path . --test --test-case="*Solers*" --no-colors
 & $editor --headless --editor --path .
 Pop-Location
-python modules/solers_ai/tests/terrain3d_smoke.py $editor
 ```
 
-These commands run the unit, real editor lifecycle, and bundled Terrain3D contracts used by CI.
+These commands run the unit and real editor lifecycle contracts used by CI.
 
 ## Tracking Godot
 

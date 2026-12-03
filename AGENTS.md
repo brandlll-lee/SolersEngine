@@ -29,11 +29,13 @@
 
 Paths are relative to this repository:
 
-- `reconstruction/plan.md`: One execution plan. List stages; detail the current scope, dependencies, checks, and progress.
-- `reconstruction/decisions.tsv`: Important decisions and checkpoints. Tab-separated columns: `ts phase decision why evidence result`. Append corrections; link evidence.
+- `reconstruction/plan.md`: One execution plan. Keep scope, dependencies, acceptance checks, reproducible commands, key results, and validation gaps here.
+- `reconstruction/decisions.tsv`: Important decisions and checkpoints only. Tab-separated columns: `ts phase decision why evidence result`. Append corrections; preserve earlier rows.
 - Keep repeatable tests and scripts in existing test directories.
 
-Commit evidence only when review needs it. Keep routine logs and machine inventories local. Link historical evidence by commit. Exclude secrets and private data. Document verified behavior without duplicate reports.
+Commit raw evidence only when review needs it. Keep routine logs and machine inventories local; delete them when no longer needed.
+
+Before removing committed evidence, link its references to an immutable commit and verify they resolve. Exclude secrets and private data. Avoid duplicate reports.
 
 ## Verification
 

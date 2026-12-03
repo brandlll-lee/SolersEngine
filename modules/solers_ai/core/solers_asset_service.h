@@ -109,7 +109,6 @@ protected:
 
 public:
 	static String asset_root();
-	static bool is_trusted_addon(const Dictionary &p_args);
 	Dictionary generate(const Dictionary &p_args);
 	Dictionary generate_for_session(const Dictionary &p_args, const String &p_session_id);
 	Dictionary catalog_search(const Dictionary &p_args, const SafeFlag *p_cancel_requested = nullptr);
