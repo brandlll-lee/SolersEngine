@@ -47,7 +47,6 @@
 
 #include "modules/solers_ai/core/solers_geometry_facts.h"
 #include "modules/solers_ai/core/solers_script_context.h"
-#include "modules/solers_ai/core/solers_script_service.h"
 #include "modules/solers_ai/core/solers_tool.h"
 
 #ifdef MODULE_GDSCRIPT_ENABLED
@@ -234,6 +233,10 @@ class SolersRuntimeBridge : public Object {
 public:
 	void request_script(const String &p_call_id, int64_t p_runtime_epoch, const String &p_source, uint64_t p_timeout_msec) {
 #ifdef MODULE_GDSCRIPT_ENABLED
+#ifndef DEBUG_ENABLED
+		_send_script_error(p_call_id, p_runtime_epoch, "SCRIPT_DIAGNOSTICS_UNAVAILABLE", "Runtime agent scripts require a debug-enabled game build.");
+		return;
+#endif
 		if (runtime_scripts.has(p_call_id)) {
 			_send_script_error(p_call_id, p_runtime_epoch, "RUNTIME_SCRIPT_BUSY", "This runtime script call is already active.");
 			return;
@@ -264,8 +267,7 @@ public:
 			_send_script_error(p_call_id, p_runtime_epoch, "SCRIPT_ENTRYPOINT_MISSING", "Runtime scripts must define func run(ctx).");
 			return;
 		}
-		SolersScriptService service;
-		const Dictionary called = service.call_script_task(task.instance.ptr(), task.context);
+		const Dictionary called = task.context->call_script(task.instance.ptr());
 		if (!(bool)called.get("ok", false)) {
 			if (!task.context->has_failed()) {
 				const Dictionary error = called["error"];

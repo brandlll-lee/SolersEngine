@@ -52,7 +52,7 @@ Scene authority scripts write through a task-local file scope. Declare generated
 
 The same write checks cover synchronous `scene.edit` callbacks. The scope is implemented in the Windows and Unix engine file APIs; this change was tested on Windows. It is not an OS sandbox. External programs, native extensions, pre-existing writable handles and deferred callbacks after editor publication are outside this guarantee. Direct `--script` execution and asset-authority scripts retain their existing permissions. Multi-file publication does not provide crash recovery.
 
-In debug-enabled builds, GDScript execution errors report `SCRIPT_RUNTIME_ERROR` with `file`, `line` and `function`. Scene tasks discard staged changes on failure. Runtime scripts report errors from their own call stack; changes to a running game are not rolled back. Warnings and a normal `null` return do not fail a task. Use `ctx.fail` for application-defined failures. A nonzero child exit rejects a successful result file, and a timeout stays terminal on later polls. Release/export builds have not been verified.
+In debug-enabled builds, GDScript execution errors report `SCRIPT_RUNTIME_ERROR` with `file`, `line` and `function`. Scene tasks discard staged changes on failure. Runtime scripts report errors from their own call stack. Warnings and a normal `null` return do not fail a task. Use `ctx.fail` for application-defined failures. A nonzero child exit rejects a successful result file, and a timeout stays terminal on later polls.
 
 Editor scene receipts carry an opaque `revision`. Pass the receipt from `scene.inspect` to `scene.edit.expected_state` or `render.capture.source_state`. Re-read it after a conflict. Revisions change on recorded edits, undo/redo, history clearing and scene reopen; they are valid only in the issuing editor process. Script publication checks the same history revisions and the source-file hash. Native undo versions remain separate from these conflict checks. Direct object or file writes that bypass these services are outside this receipt contract.
 
@@ -86,3 +86,17 @@ Workspace persistence checks the source SHA and preserves the scene UID. An exte
 Use `ctx.set_transform(node, transform)` for recoverable local Node3D transform changes. The node must belong to the context subject. Each active context reserves its touched transforms. Failure, cancellation and timeout restore the original transform if it still equals the context's last write. A deleted node or a different current value produces a recovery conflict and is left unchanged.
 
 Runtime receipts include `recovery.scope`, `recorded`, `committed`, `restored`, `conflicts` and `complete`. These fields describe context transforms only. Direct script writes, callbacks, physical simulation, audio and network effects are outside this contract. Cancellation detaches the task's script instance before recovery so its pending awaits cannot resume.
+
+## Exported games
+
+Debug export templates include the runtime script context and native debugger bridge. The editor-only authoring and RPC services stay in the editor build. External hosts can send runtime requests through the native remote debugger in debug builds.
+
+Release exports run ordinary game scripts and include scene workspaces. They do not accept `--remote-debug`. Dynamic Agent scripts require debug-enabled builds with native execution diagnostics. A direct bridge request in a release build reports `SCRIPT_DIAGNOSTICS_UNAVAILABLE` before execution.
+
+Build Windows templates and run the export check:
+
+```powershell
+python -m SCons platform=windows target=template_debug tests=no debug_symbols=no num_jobs=8 accesskit=no d3d12=no angle=no
+python -m SCons platform=windows target=template_release tests=no debug_symbols=no num_jobs=8 accesskit=no d3d12=no angle=no
+python -B modules/solers_ai/tests/export_runtime_smoke.py $engine bin/solers.windows.template_debug.x86_64.exe bin/solers.windows.template_release.x86_64.exe
+```

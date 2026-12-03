@@ -112,7 +112,7 @@ Limits: running-game mutations are not rolled back. This check uses the debug-en
 
 Next unit: move one complete scene create/open/query/edit/save/reload path to an editor-independent state owner, with UI and scripts sharing its state. Do not claim state ownership migration from this execution fix.
 
-## Active phase: shared scenes and runtime recovery
+## Phase: shared scenes and runtime recovery
 
 Baseline: `cba1b5b65f34f8173c5961f64effedfe58694fa0`. Preserve existing local edits. Apply pstack's verifiable-unit and boundary rules.
 
@@ -138,6 +138,20 @@ Baseline recovery test failed seven assertions. After implementation, 32 Solers 
 
 Support is limited to `ctx.set_transform`. Direct node writes, callback side effects, physical history, audio and network operations are not rolled back. A synchronous script that blocks the main thread still requires stopping its game process.
 
+### Export and integration results
+
+Windows debug and release templates build with the runtime context and debugger bridge. Editor-only authoring and RPC sources remain outside template builds. Runtime and authoring execution now call the shared context boundary; removed the runtime dependency on the editor-only script service and its duplicate call implementation.
+
+Actual debug and release exports start and load a workspace from their packed project. The exported debug game accepts native debugger requests. Successful transforms persist; explicit failure, native script errors, timeout and cancellation restore recorded transforms. A later query confirms the committed value. Release runs ordinary game scripts and rejects remote debugging. Dynamic Agent scripts require debug-enabled diagnostics; release bridge requests reject before execution.
+
+The workspace regression exposed a binary `.scn` UID change after saving in a new process. Runtime UID lookup now uses the native format loaders when the UID map lacks the path. Removed the workspace's text-format-specific fallback. Text and binary scene UIDs remain stable across process restart and save. The runtime timeout fixture now allows compilation before testing an elapsed deadline; its former 1 ms deadline could expire before the first write under build load.
+
+Integration checks pass: Windows J8 editor build, 32 Solers cases / 304 assertions, standalone workspace lifecycle, native authoring/import/RPC smoke, script failure outcomes, all three isolation gates and 12 imports with four workers. GPU capture again passes real red/blue pixel, hash and stale-receipt checks on the RTX 4050 compatibility renderer. Affected publication hooks pass.
+
+Other operating systems remain INCONCLUSIVE. Only Docker's WSL distribution is present and its engine is unavailable; no Linux or macOS runtime was tested. No cross-platform or MCP performance advantage is claimed. Human undo remains editor-owned. Recovery covers context-owned Node3D transforms only.
+
+Temporary test projects and processes are removed by the harnesses. Verified template executables remain available in `bin`. Automatic approval rejected removal of 4,979 template intermediate objects/libraries (3,288,661,471 bytes), plus four small linker artifacts. They remain local and outside Git. Existing user changes, evidence and backups remain preserved. No remote push is requested.
+
 ## Verification
 
 ```powershell
@@ -147,9 +161,11 @@ $engine = (Resolve-Path .\bin\solers.windows.editor.dev.x86_64.console.exe).Path
 python modules/solers_ai/tests/native_script_smoke.py $engine
 python -B modules/solers_ai/tests/authoring_isolation_probe.py $engine
 python -B modules/solers_ai/tests/script_execution_smoke.py $engine
+python -B modules/solers_ai/tests/scene_workspace_smoke.py $engine
 python -B modules/solers_ai/tests/import_lifecycle_smoke.py $engine
 python -B modules/solers_ai/tests/gpu_capture_smoke.py $engine
-prek run --from-ref 29b168421b73ea5ee12bc3bcc7202305066831cf --to-ref HEAD
+python -B modules/solers_ai/tests/export_runtime_smoke.py $engine bin/solers.windows.template_debug.x86_64.exe bin/solers.windows.template_release.x86_64.exe
+prek run --from-ref cba1b5b65f34f8173c5961f64effedfe58694fa0 --to-ref HEAD
 ```
 
 Terrain unit: build, 5 focused cases / 38 assertions, and native CLI smoke passed. Independent authoring unit: build, 13 focused cases / 102 assertions, and native authoring/import smoke passed. The earlier full-suite baseline stalled in the old editor lifecycle. After removing that lifecycle, all 29 retained Solers cases / 233 assertions passed, including the real editor transaction contract.
@@ -158,6 +174,6 @@ Final verification and publication results are recorded in `decisions.tsv`. Hist
 
 ## Limits
 
-AccessKit, D3D12, ANGLE, other operating systems and export templates are outside this local check. Group imports report `IMPORT_GROUP_REQUIRED`; their native editor workflow remains available. Some observation tools require the editor/debugger.
+AccessKit, D3D12, ANGLE and other operating systems are outside this local check. Windows debug/release exports are verified. Group imports report `IMPORT_GROUP_REQUIRED`; their native editor workflow remains available. Runtime Agent scripts require a debug-enabled game build. Some observation tools require the editor/debugger.
 
 The three pre-existing edits to retired chat files are saved in `.git/solers-reconstruction-baseline.patch`. User project data was not migrated or removed. Automatic approval rejected deletion of obsolete local bundles, generated headers and disk inventory; these files remain outside Git.

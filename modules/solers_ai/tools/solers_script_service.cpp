@@ -1313,19 +1313,7 @@ Dictionary SolersScriptService::call_script_task(Object *p_instance, const Ref<S
 	if (!p_instance || p_context.is_null()) {
 		return _error("SCRIPT_CALL_FAILED", "The authority script instance or context is unavailable.", false);
 	}
-	const Ref<Script> script = p_instance->get_script();
-	p_context->observe_script_errors(script.is_valid() ? script->get_path() : String());
-	Variant context = p_context;
-	const Variant *arguments[] = { &context };
-	Callable::CallError call_error;
-	const Variant value = p_instance->callp(SNAME("run"), arguments, 1, call_error);
-	if (call_error.error != Callable::CallError::CALL_OK) {
-		return _error("SCRIPT_CALL_FAILED", Variant::get_call_error_text(p_instance, SNAME("run"), arguments, 1, call_error));
-	}
-	if (p_context->has_failed()) {
-		return Dictionary({ { "ok", false }, { "error", p_context->get_failure() } });
-	}
-	return _ok(value);
+	return p_context->call_script(p_instance);
 }
 
 Dictionary SolersScriptService::finish_script_task(const Ref<SolersScriptContext> &p_context, const String &p_request_path) {

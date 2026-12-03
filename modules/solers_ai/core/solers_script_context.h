@@ -118,6 +118,7 @@ public:
 	void log(const Variant &p_value);
 	void fail(const String &p_code, const String &p_message);
 	void observe_script_errors(const String &p_script_path = String());
+	Dictionary call_script(Object *p_instance);
 	void set_result(const Variant &p_result) { result = p_result; }
 	Array list_native_jobs(Object *p_target) const;
 	Dictionary run_native_job(const StringName &p_id, Object *p_target, const Dictionary &p_args);

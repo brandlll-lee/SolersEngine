@@ -183,8 +183,8 @@ TEST_CASE("[SolersRuntime][SceneTree] context transform writes recover on termin
 		MessageQueue::get_singleton()->flush();
 	}
 	CHECK(box->get_position() == Vector3());
-	execute("timeout", "\tawait ctx.wait_physics_frames(100)\n", 1);
-	OS::get_singleton()->delay_usec(2000);
+	execute("timeout", "\tawait ctx.wait_physics_frames(100)\n", 100);
+	OS::get_singleton()->delay_usec(110000);
 	tree->process(0.1);
 	CHECK(box->get_position() == Vector3());
 	const Dictionary timeout = debugger.receipts[debugger.receipts.size() - 1];

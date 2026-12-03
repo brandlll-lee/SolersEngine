@@ -39,7 +39,6 @@
 #include "core/object/class_db.h"
 #include "scene/main/node.h"
 #include "scene/resources/packed_scene.h"
-#include "scene/resources/resource_format_text.h"
 
 HashSet<SceneWorkspace *> SceneWorkspace::workspaces;
 
@@ -134,9 +133,6 @@ Error SceneWorkspace::save() {
 	}
 	saving = true;
 	ResourceUID::ID uid = current.is_empty() ? ResourceUID::INVALID_ID : ResourceLoader::get_resource_uid(path);
-	if (uid == ResourceUID::INVALID_ID && !current.is_empty()) {
-		uid = ResourceFormatLoaderText::singleton->get_resource_uid(path);
-	}
 	if (uid == ResourceUID::INVALID_ID) {
 		uid = ResourceUID::get_singleton()->create_id();
 	}

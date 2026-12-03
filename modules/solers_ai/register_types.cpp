@@ -31,6 +31,7 @@
 #include "register_types.h"
 
 #include "core/object/class_db.h"
+#include "core/solers_script_context.h"
 
 #ifdef TOOLS_ENABLED
 #include "protocol/solers_mcp_adapter.h"
@@ -44,7 +45,6 @@
 #include "core/solers_runtime.h"
 #include "core/solers_runtime_observation.h"
 #include "core/solers_scene_observation.h"
-#include "core/solers_script_context.h"
 #include "core/solers_script_service.h"
 #include "core/solers_tool_registry.h"
 #endif
@@ -53,9 +53,9 @@ void solers_runtime_bridge_initialize();
 void solers_runtime_bridge_uninitialize();
 
 void initialize_solers_ai_module(ModuleInitializationLevel p_level) {
-#ifdef TOOLS_ENABLED
 	if (p_level == MODULE_INITIALIZATION_LEVEL_SCENE) {
 		GDREGISTER_CLASS(SolersScriptContext);
+#ifdef TOOLS_ENABLED
 		GDREGISTER_CLASS(SolersImportService);
 		GDREGISTER_CLASS(SolersProjectObservation);
 		GDREGISTER_CLASS(SolersRuntimeObservation);
@@ -70,17 +70,17 @@ void initialize_solers_ai_module(ModuleInitializationLevel p_level) {
 		GDREGISTER_CLASS(SolersRpcServer);
 		solers_script_authorities_initialize();
 		solers_script_jobs_initialize();
+#endif
 		solers_runtime_bridge_initialize();
 	}
-#endif
 }
 
 void uninitialize_solers_ai_module(ModuleInitializationLevel p_level) {
-#ifdef TOOLS_ENABLED
 	if (p_level == MODULE_INITIALIZATION_LEVEL_SCENE) {
 		solers_runtime_bridge_uninitialize();
+#ifdef TOOLS_ENABLED
 		solers_script_jobs_uninitialize();
 		solers_script_authorities_uninitialize();
-	}
 #endif
+	}
 }

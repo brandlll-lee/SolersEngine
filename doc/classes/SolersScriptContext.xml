@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="SolersScriptContext" inherits="RefCounted" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../class.xsd">
+	<brief_description>
+		Provides the subject and lifecycle of a Solers native script task.
+	</brief_description>
+	<description>
+		Solers creates a context for each task. Runtime contexts expose the running game's root. Authoring contexts expose an isolated draft. Retain execution receipts to determine success and the scope of recovery.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="set_transform">
+			<return type="bool" />
+			<param index="0" name="node" type="Node3D" />
+			<param index="1" name="transform" type="Transform3D" />
+			<description>
+				Records and sets a local transform in an active runtime task. The node must be within the context subject. Returns [code]false[/code] and fails the task if validation or ownership checks fail.
+				Success commits the change. Failure, cancellation and timeout restore the recorded value if the node still has this context's last written transform. Other changes and deleted nodes produce a recovery conflict. Recovery covers these recorded transforms only.
+			</description>
+		</method>
+	</methods>
+</class>

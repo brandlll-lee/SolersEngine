@@ -189,6 +189,22 @@ void SolersScriptContext::_script_error(void *p_context, const char *p_function,
 	}
 }
 
+Dictionary SolersScriptContext::call_script(Object *p_instance) {
+	const Ref<Script> script = p_instance->get_script();
+	observe_script_errors(script.is_valid() ? script->get_path() : String());
+	Variant context = Ref<SolersScriptContext>(this);
+	const Variant *arguments[] = { &context };
+	Callable::CallError call_error;
+	const Variant value = p_instance->callp(SNAME("run"), arguments, 1, call_error);
+	if (call_error.error != Callable::CallError::CALL_OK) {
+		fail("SCRIPT_CALL_FAILED", Variant::get_call_error_text(p_instance, SNAME("run"), arguments, 1, call_error));
+	}
+	if (has_failed()) {
+		return Dictionary({ { "ok", false }, { "error", get_failure() } });
+	}
+	return Dictionary({ { "ok", true }, { "data", value } });
+}
+
 bool SolersScriptContext::has_failed() const {
 	MutexLock lock(error_mutex);
 	return !failure.is_empty() || !script_error.is_empty();
