@@ -31,9 +31,9 @@ Paths are relative to this repository:
 
 - `reconstruction/plan.md`: One execution plan. List stages; detail the current scope, dependencies, checks, and progress.
 - `reconstruction/decisions.tsv`: Important decisions and checkpoints. Tab-separated columns: `ts phase decision why evidence result`. Append corrections; link evidence.
-- `reconstruction/evidence/`: Logs, baselines, and required screenshots. Keep repeatable tests and scripts in existing test directories.
+- Keep repeatable tests and scripts in existing test directories.
 
-Create records as needed and keep them under version control. Exclude secrets and private data from evidence. Document only implemented, verified behavior; avoid duplicate reports.
+Commit evidence only when review needs it. Keep routine logs and machine inventories local. Link historical evidence by commit. Exclude secrets and private data. Document verified behavior without duplicate reports.
 
 ## Verification
 
