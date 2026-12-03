@@ -80,3 +80,9 @@ runtime.free()
 `SceneWorkspace.create_scene(root)` takes ownership of a native node tree. Set its `res://` path and call `save()`. `SceneWorkspace.open_scene(path)` returns the existing workspace when it is already open. `get_root()` returns the live root used by the editor. Keep the workspace reference while using that root.
 
 Workspace persistence checks the source SHA and preserves the scene UID. An external file change returns `ERR_BUSY`. Raw node edits retain native script semantics; use the existing authoring task boundary for permissions, staged publication and execution receipts. Editor history remains the owner of human undo.
+
+## Runtime transform recovery
+
+Use `ctx.set_transform(node, transform)` for recoverable local Node3D transform changes. The node must belong to the context subject. Each active context reserves its touched transforms. Failure, cancellation and timeout restore the original transform if it still equals the context's last write. A deleted node or a different current value produces a recovery conflict and is left unchanged.
+
+Runtime receipts include `recovery.scope`, `recorded`, `committed`, `restored`, `conflicts` and `complete`. These fields describe context transforms only. Direct script writes, callbacks, physical simulation, audio and network effects are outside this contract. Cancellation detaches the task's script instance before recovery so its pending awaits cannot resume.

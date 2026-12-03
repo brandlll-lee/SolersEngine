@@ -34,6 +34,7 @@
 #include "core/object/message_queue.h"
 #include "core/os/os.h"
 #include "core/variant/dictionary.h"
+#include "scene/3d/node_3d.h"
 #include "scene/main/scene_tree.h"
 #include "scene/main/window.h"
 #include "servers/rendering/rendering_server.h"
@@ -139,6 +140,74 @@ TEST_CASE("[SolersRuntime][SceneTree] script diagnostics belong to their executi
 	CHECK(Dictionary(debugger.receipts[1])["call_id"] == "valid");
 	CHECK(Dictionary(debugger.receipts[1])["ok"]);
 	SceneTree::get_singleton()->get_root()->remove_meta("runtime_error_helper");
+}
+
+TEST_CASE("[SolersRuntime][SceneTree] context transform writes recover on terminal failure") {
+	REQUIRE(EngineDebugger::get_singleton() == nullptr);
+	GDScriptLanguage::get_singleton()->init();
+	RuntimeReceipts debugger;
+	Node3D *box = memnew(Node3D);
+	box->set_name("RecoveryBox");
+	SceneTree *tree = SceneTree::get_singleton();
+	tree->get_root()->add_child(box);
+	bool captured = false;
+	const String body = "extends RefCounted\nfunc run(ctx):\n\tvar box = ctx.get_subject().get_node('RecoveryBox')\n\tctx.set_transform(box, Transform3D(Basis(), Vector3(7, 0, 0)))\n";
+	auto execute = [&](const String &id, const String &tail, int timeout = 5000) {
+		REQUIRE(debugger.capture_parse("solers", "run_script", Array({ id, 1, body + tail, timeout }), captured) == OK);
+	};
+	execute("commit", "\treturn true\n");
+	REQUIRE(debugger.receipts.size() == 1);
+	CHECK(Dictionary(debugger.receipts[0])["ok"]);
+	CHECK(box->get_position().x == 7);
+	box->set_position(Vector3());
+	execute("failure", "\tctx.fail('ABORT', 'abort')\n");
+	REQUIRE(debugger.receipts.size() == 2);
+	CHECK_FALSE(Dictionary(debugger.receipts[1])["ok"]);
+	CHECK(box->get_position() == Vector3());
+	CHECK((int)Dictionary(Dictionary(debugger.receipts[1])["recovery"])["restored"] == 1);
+	{
+		ErrorDetector errors;
+		execute("diagnostic", "\tvar values: Array = []\n\treturn values[1]\n");
+		CHECK(errors.has_error);
+	}
+	CHECK(box->get_position() == Vector3());
+	CHECK_FALSE(Dictionary(debugger.receipts[debugger.receipts.size() - 1])["ok"]);
+	execute("repeat", "\tctx.set_transform(box, Transform3D(Basis(), Vector3(9, 0, 0)))\n\tctx.fail('ABORT', 'abort')\n");
+	CHECK(box->get_position() == Vector3());
+	execute("cancel", "\tawait ctx.get_subject().get_tree().create_timer(0.01).timeout\n\tbox.position.x = 99\n");
+	CHECK(box->get_position().x == 7);
+	REQUIRE(debugger.capture_parse("solers", "cancel_script", Array({ "cancel", 1 }), captured) == OK);
+	CHECK(box->get_position() == Vector3());
+	for (int i = 0; i < 4; i++) {
+		tree->process(0.1);
+		MessageQueue::get_singleton()->flush();
+	}
+	CHECK(box->get_position() == Vector3());
+	execute("timeout", "\tawait ctx.wait_physics_frames(100)\n", 1);
+	OS::get_singleton()->delay_usec(2000);
+	tree->process(0.1);
+	CHECK(box->get_position() == Vector3());
+	const Dictionary timeout = debugger.receipts[debugger.receipts.size() - 1];
+	CHECK(Dictionary(timeout["error"])["code"] == "SCRIPT_TIMEOUT");
+	execute("conflict", "\tawait ctx.wait_physics_frames(100)\n");
+	box->set_position(Vector3(13, 0, 0));
+	REQUIRE(debugger.capture_parse("solers", "cancel_script", Array({ "conflict", 1 }), captured) == OK);
+	CHECK(box->get_position().x == 13);
+	const Dictionary conflict = debugger.receipts[debugger.receipts.size() - 1];
+	CHECK_FALSE(Dictionary(conflict["recovery"])["complete"]);
+	CHECK((int)Dictionary(conflict["recovery"])["conflicts"] == 1);
+	box->set_position(Vector3());
+	execute("owner", "\tawait ctx.wait_physics_frames(100)\n");
+	execute("contender", "\treturn true\n");
+	const Dictionary contender = debugger.receipts[debugger.receipts.size() - 1];
+	CHECK_FALSE(contender["ok"]);
+	CHECK(Dictionary(contender["error"])["code"] == "RUNTIME_EDIT_BUSY");
+	REQUIRE(debugger.capture_parse("solers", "cancel_script", Array({ "owner", 1 }), captured) == OK);
+	CHECK(box->get_position() == Vector3());
+	execute("deleted", "\tawait ctx.wait_physics_frames(100)\n");
+	memdelete(box);
+	REQUIRE(debugger.capture_parse("solers", "cancel_script", Array({ "deleted", 1 }), captured) == OK);
+	CHECK_FALSE(Dictionary(Dictionary(debugger.receipts[debugger.receipts.size() - 1])["recovery"])["complete"]);
 }
 #endif
 

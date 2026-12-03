@@ -193,6 +193,7 @@ class SolersRuntimeBridge : public Object {
 		Dictionary result({ { "call_id", p_call_id }, { "runtime_epoch",
 							   task->runtime_epoch } });
 		task->context->finish();
+		result["recovery"] = task->context->settle_runtime_edits(!task->context->has_failed());
 		result["attachments"] = task->context->get_captures();
 		if (task->context->has_failed()) {
 			result["ok"] = false;
@@ -214,15 +215,14 @@ class SolersRuntimeBridge : public Object {
 		Vector<String> expired;
 		const uint64_t now = OS::get_singleton()->get_ticks_msec();
 		for (const KeyValue<String, RuntimeScriptTask> &task : runtime_scripts) {
-			if (now >= task.value.deadline_msec || task.value.context->is_cancelled()) {
+			if (now >= task.value.deadline_msec || task.value.context->is_cancelled() || task.value.context->has_failed()) {
 				expired.push_back(task.key);
 			}
 		}
 		for (const String &call_id : expired) {
-			const int64_t epoch = runtime_scripts[call_id].runtime_epoch;
-			runtime_scripts[call_id].context->finish();
-			runtime_scripts.erase(call_id);
-			_send_script_error(call_id, epoch, "SCRIPT_TIMEOUT", "runtime.script exceeded its declared timeout.");
+			runtime_scripts[call_id].context->fail("SCRIPT_TIMEOUT", "runtime.script exceeded its declared timeout.");
+			runtime_scripts[call_id].instance->set_script(Variant());
+			_finish_script(call_id, Variant());
 		}
 		SceneTree *tree = SceneTree::get_singleton();
 		if (runtime_scripts.is_empty() && tree && tree->is_connected(SNAME("process_frame"), callable_mp(this, &SolersRuntimeBridge::script_frame))) {
@@ -298,9 +298,10 @@ public:
 	void cancel_script(const String &p_call_id) {
 #ifdef MODULE_GDSCRIPT_ENABLED
 		if (runtime_scripts.has(p_call_id)) {
-			runtime_scripts[p_call_id].context->finish();
+			runtime_scripts[p_call_id].context->fail("SCRIPT_CANCELLED", "The runtime script was cancelled.");
+			runtime_scripts[p_call_id].instance->set_script(Variant());
+			_finish_script(p_call_id, Variant());
 		}
-		runtime_scripts.erase(p_call_id);
 #endif
 	}
 

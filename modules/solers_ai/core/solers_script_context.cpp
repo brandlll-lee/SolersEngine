@@ -41,12 +41,14 @@
 #include "core/object/class_db.h"
 #include "core/object/script_language.h"
 #include "core/os/os.h"
+#include "scene/3d/node_3d.h"
 #include "scene/main/scene_tree.h"
 #include "scene/main/scene_workspace.h"
 #include "scene/main/window.h"
 #include "servers/rendering/rendering_server.h"
 
 Vector<SolersNativeScriptJob> SolersScriptContext::native_jobs;
+HashMap<ObjectID, ObjectID> SolersScriptContext::transform_owners;
 
 void SolersScriptContext::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_authority"), &SolersScriptContext::get_authority);
@@ -63,6 +65,7 @@ void SolersScriptContext::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("run_native_job", "id", "target", "args"), &SolersScriptContext::run_native_job);
 	ClassDB::bind_method(D_METHOD("is_cancelled"), &SolersScriptContext::is_cancelled);
 	ClassDB::bind_method(D_METHOD("input_event", "event"), &SolersScriptContext::input_event);
+	ClassDB::bind_method(D_METHOD("set_transform", "node", "transform"), &SolersScriptContext::set_transform);
 	ClassDB::bind_method(D_METHOD("wait_physics_frames", "frames"), &SolersScriptContext::wait_physics_frames);
 	ClassDB::bind_method(D_METHOD("capture"), &SolersScriptContext::capture);
 	ADD_SIGNAL(MethodInfo("physics_completed"));
@@ -263,6 +266,53 @@ bool SolersScriptContext::input_event(const Ref<InputEvent> &p_event) {
 	return true;
 }
 
+bool SolersScriptContext::set_transform(Node3D *p_node, const Transform3D &p_transform) {
+	Node *root = Object::cast_to<Node>(get_subject());
+	if (authority != SNAME("runtime") || is_cancelled() || !p_node || !root || (p_node != root && !root->is_ancestor_of(p_node)) || !p_transform.is_finite()) {
+		fail("RUNTIME_EDIT_INVALID", "Transform edits require an active runtime context, a descendant node and a finite transform.");
+		return false;
+	}
+	const ObjectID id = p_node->get_instance_id();
+	const ObjectID *owner = transform_owners.getptr(id);
+	if (owner && *owner != get_instance_id()) {
+		fail("RUNTIME_EDIT_BUSY", "Another runtime context owns this node transform.");
+		return false;
+	}
+	TransformEdit *edit = transform_edits.getptr(id);
+	if (edit && p_node->get_transform() != edit->written) {
+		fail("RUNTIME_EDIT_CONFLICT", "The node transform changed outside this context.");
+		return false;
+	}
+	if (!edit) {
+		transform_edits[id] = TransformEdit{ p_node->get_transform(), p_transform };
+		transform_owners[id] = get_instance_id();
+	} else {
+		edit->written = p_transform;
+	}
+	p_node->set_transform(p_transform);
+	return true;
+}
+
+Dictionary SolersScriptContext::settle_runtime_edits(bool p_commit) {
+	int restored = 0;
+	int conflicts = 0;
+	for (const KeyValue<ObjectID, TransformEdit> &edit : transform_edits) {
+		if (!p_commit) {
+			Node3D *node = Object::cast_to<Node3D>(ObjectDB::get_instance(edit.key));
+			if (node && node->get_transform() == edit.value.written) {
+				node->set_transform(edit.value.before);
+				restored++;
+			} else {
+				conflicts++;
+			}
+		}
+		transform_owners.erase(edit.key);
+	}
+	Dictionary recovery({ { "scope", "context_transforms" }, { "recorded", transform_edits.size() }, { "committed", p_commit }, { "restored", restored }, { "conflicts", conflicts }, { "complete", conflicts == 0 } });
+	transform_edits.clear();
+	return recovery;
+}
+
 Signal SolersScriptContext::wait_physics_frames(int p_frames) {
 	SceneTree *tree = SceneTree::get_singleton();
 	if (!tree || p_frames < 1 || physics_frames > 0 || is_cancelled()) {
@@ -319,6 +369,7 @@ void SolersScriptContext::finish() {
 }
 
 SolersScriptContext::~SolersScriptContext() {
+	settle_runtime_edits(false);
 	finish();
 }
 

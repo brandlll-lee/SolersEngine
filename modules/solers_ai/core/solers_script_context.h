@@ -32,8 +32,10 @@
 
 #include "core/error/error_macros.h"
 #include "core/input/input_event.h"
+#include "core/math/transform_3d.h"
 #include "core/object/ref_counted.h"
 #include "core/os/mutex.h"
+#include "core/templates/hash_map.h"
 #include "core/templates/vector.h"
 #include "core/variant/dictionary.h"
 
@@ -42,6 +44,7 @@
 class SolersScriptContext;
 class Image;
 class SceneWorkspace;
+class Node3D;
 
 struct SolersNativeScriptJob {
 	StringName id;
@@ -56,6 +59,12 @@ class SolersScriptContext : public RefCounted {
 	GDCLASS(SolersScriptContext, RefCounted);
 
 	static Vector<SolersNativeScriptJob> native_jobs;
+	static HashMap<ObjectID, ObjectID> transform_owners;
+	struct TransformEdit {
+		Transform3D before;
+		Transform3D written;
+	};
+	HashMap<ObjectID, TransformEdit> transform_edits;
 
 	StringName authority;
 	Variant subject;
@@ -114,6 +123,8 @@ public:
 	Dictionary run_native_job(const StringName &p_id, Object *p_target, const Dictionary &p_args);
 	bool is_cancelled() const;
 	bool input_event(const Ref<InputEvent> &p_event);
+	bool set_transform(Node3D *p_node, const Transform3D &p_transform);
+	Dictionary settle_runtime_edits(bool p_commit);
 	Signal wait_physics_frames(int p_frames);
 	Signal capture();
 	void finish();

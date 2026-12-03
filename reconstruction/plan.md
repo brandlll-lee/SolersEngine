@@ -130,6 +130,14 @@ Removed root/path fields and disposal from editor scene records and duplicate au
 
 The import teardown error recurred three times. A static documentation-cache callback runs after EditorNode disposal. Cache entry points now check their owner lifetime. The isolation check and 12 concurrent imports pass afterward. Keep the prior incident's historical verdict; this is the newly reproduced path.
 
+### Runtime recovery results
+
+Context-owned local Node3D transform writes commit on success. Explicit failure, native script errors, cancellation and timeout restore recorded transforms. Repeated writes restore the first value. Concurrent contexts cannot reserve the same transform. External transform changes and deleted targets report incomplete recovery and remain untouched. Cancellation detaches the script instance and clears pending native awaits before restoration.
+
+Baseline recovery test failed seven assertions. After implementation, 32 Solers cases / 304 assertions pass. Script execution smoke still proves source/output/UID preservation and terminal outcomes. Replaced the timeout/cancel cleanup branches with shared terminal settlement.
+
+Support is limited to `ctx.set_transform`. Direct node writes, callback side effects, physical history, audio and network operations are not rolled back. A synchronous script that blocks the main thread still requires stopping its game process.
+
 ## Verification
 
 ```powershell
