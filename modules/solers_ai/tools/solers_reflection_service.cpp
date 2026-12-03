@@ -32,6 +32,7 @@
 
 #include "core/config/project_settings.h"
 #include "core/io/file_access.h"
+#include "core/io/file_access_scope.h"
 #include "core/io/json.h"
 #include "core/io/resource.h"
 #include "core/io/resource_loader.h"
@@ -821,6 +822,7 @@ Dictionary SolersReflectionService::edit_scene(const Dictionary &p_args, const S
 	}
 
 	ERR_FAIL_COND_V(manager->get_or_create_history(history_id).undo_redo->get_action_level() != 0, _error("SCENE_TRANSACTION_BUSY", "The editor already has an open action."));
+	FileAccessScope writes(ProjectSettings::get_singleton()->globalize_path(ProjectSettings::get_singleton()->get_project_data_path()));
 	const bool was_unsaved = manager->is_history_unsaved(history_id);
 	manager->create_action_for_history("Solers: Scene Edit", history_id, UndoRedo::MERGE_DISABLE, true);
 	manager->force_fixed_history();
@@ -837,7 +839,10 @@ Dictionary SolersReflectionService::edit_scene(const Dictionary &p_args, const S
 	};
 	Array results;
 	for (int i = 0; i < operations.size(); i++) {
-		const Dictionary result = dispatch(operations[i]);
+		Dictionary result = dispatch(operations[i]);
+		if (!writes.get_denied_path().is_empty()) {
+			result = _error("SCRIPT_WRITE_DENIED", "Scene editing attempted an undeclared write: " + writes.get_denied_path());
+		}
 		if (!(bool)result.get("ok", false)) {
 			const bool rolled_back = rollback();
 			Dictionary failure = result.duplicate(true);
@@ -850,6 +855,7 @@ Dictionary SolersReflectionService::edit_scene(const Dictionary &p_args, const S
 		results.push_back(result.get("data", Dictionary()));
 	}
 	if (!save_path_arg.is_empty()) {
+		writes.allow_write(ProjectSettings::get_singleton()->globalize_path(save_path.value));
 		const Error error = EditorNode::get_singleton()->save_scene_to_path(save_path.value, false);
 		if (error != OK) {
 			Dictionary failure = _error("SCENE_SAVE_FAILED", vformat("Scene save failed (error %d).", error));

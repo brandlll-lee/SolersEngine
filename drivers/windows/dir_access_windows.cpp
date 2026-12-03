@@ -32,6 +32,7 @@
 
 #include "dir_access_windows.h"
 
+#include "core/io/file_access_scope.h"
 #include "core/os/memory.h"
 #include "core/os/os.h"
 #include "core/string/print_string.h"
@@ -79,6 +80,7 @@ String DirAccessWindows::fix_path(const String &p_path) const {
 		r_path = current_dir.trim_prefix(R"(\\?\)").replace_char('\\', '/');
 	}
 	r_path = r_path.simplify_path();
+	r_path = FileAccessScope::resolve_path(r_path);
 	r_path = r_path.replace_char('/', '\\');
 	if (!r_path.is_network_share_path() && !r_path.begins_with(R"(\\?\)")) {
 		r_path = R"(\\?\)" + r_path;
@@ -227,6 +229,9 @@ Error DirAccessWindows::make_dir(String p_dir) {
 	}
 
 	String dir = fix_path(p_dir);
+	if (!FileAccessScope::check_write(dir)) {
+		return ERR_UNAUTHORIZED;
+	}
 
 	bool success;
 	int err;
@@ -300,6 +305,9 @@ bool DirAccessWindows::dir_exists(String p_dir) {
 Error DirAccessWindows::rename(String p_path, String p_new_path) {
 	String path = fix_path(p_path);
 	String new_path = fix_path(p_new_path);
+	if (!FileAccessScope::check_write(path) || !FileAccessScope::check_write(new_path)) {
+		return ERR_UNAUTHORIZED;
+	}
 
 	// If we're only changing file name case we need to do a little juggling
 	if (path.to_lower() == new_path.to_lower()) {
@@ -343,6 +351,9 @@ Error DirAccessWindows::rename(String p_path, String p_new_path) {
 
 Error DirAccessWindows::remove(String p_path) {
 	String path = fix_path(p_path);
+	if (!FileAccessScope::check_write(path)) {
+		return ERR_UNAUTHORIZED;
+	}
 	const Char16String &path_utf16 = path.utf16();
 
 	DWORD fileAttr;
@@ -493,6 +504,9 @@ String DirAccessWindows::read_link(String p_file) {
 }
 
 Error DirAccessWindows::create_link(String p_source, String p_target) {
+	if (!FileAccessScope::check_write(fix_path(p_source)) || !FileAccessScope::check_write(fix_path(p_target))) {
+		return ERR_UNAUTHORIZED;
+	}
 	String source = fix_path(p_source);
 	String target = fix_path(p_target);
 

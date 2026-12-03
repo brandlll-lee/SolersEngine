@@ -38,6 +38,7 @@
 #include <functional>
 
 class SolersScriptContext;
+class FileAccessScope;
 struct SolersToolContext;
 
 struct SolersScriptAuthority {
@@ -66,11 +67,16 @@ class SolersScriptService : public Object {
 		String source_sha256;
 		Dictionary source_state;
 		Dictionary result;
+		Dictionary input_files;
+		Dictionary output_files;
+		Dictionary staged_outputs;
+		bool retain_files = false;
 	};
 
 	static HashMap<StringName, SolersScriptAuthority> authorities;
 	Error project_settings_save_error = OK;
 	HashMap<String, ScriptTask> script_tasks;
+	FileAccessScope *file_scope = nullptr;
 
 	Dictionary _ok(const Variant &p_data) const;
 	Dictionary _error(const String &p_code, const String &p_message, bool p_recoverable = true) const;

@@ -32,6 +32,7 @@
 
 #if defined(UNIX_ENABLED)
 
+#include "core/io/file_access_scope.h"
 #include "core/os/os.h"
 #include "core/string/print_string.h"
 #include "core/templates/list.h"
@@ -326,6 +327,10 @@ Error DirAccessUnix::make_dir(String p_dir) {
 
 	p_dir = fix_path(p_dir);
 
+	if (!FileAccessScope::check_write(p_dir)) {
+		return ERR_UNAUTHORIZED;
+	}
+
 	bool success = (mkdir(p_dir.utf8().get_data(), S_IRWXU | S_IRWXG | S_IROTH | S_IXOTH) == 0);
 	int err = errno;
 
@@ -417,6 +422,13 @@ Error DirAccessUnix::rename(String p_path, String p_new_path) {
 		p_new_path = p_new_path.left(-1);
 	}
 
+	if (!FileAccessScope::check_write(p_path)) {
+		return ERR_UNAUTHORIZED;
+	}
+	if (!FileAccessScope::check_write(p_new_path)) {
+		return ERR_UNAUTHORIZED;
+	}
+
 	int res = ::rename(p_path.utf8().get_data(), p_new_path.utf8().get_data());
 	if (res != 0 && errno == EXDEV) { // Cross-device move, use copy and remove.
 		Error err = OK;
@@ -438,6 +450,10 @@ Error DirAccessUnix::remove(String p_path) {
 	p_path = fix_path(p_path);
 	if (p_path.ends_with("/")) {
 		p_path = p_path.left(-1);
+	}
+
+	if (!FileAccessScope::check_write(p_path)) {
+		return ERR_UNAUTHORIZED;
 	}
 
 	struct stat flags = {};
@@ -505,6 +521,9 @@ Error DirAccessUnix::create_link(String p_source, String p_target) {
 
 	p_source = fix_path(p_source);
 	p_target = fix_path(p_target);
+	if (!FileAccessScope::check_write(p_source) || !FileAccessScope::check_write(p_target)) {
+		return ERR_UNAUTHORIZED;
+	}
 
 	if (symlink(p_source.utf8().get_data(), p_target.utf8().get_data()) == 0) {
 		return OK;

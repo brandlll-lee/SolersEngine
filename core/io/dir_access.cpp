@@ -32,6 +32,7 @@
 
 #include "core/config/project_settings.h"
 #include "core/io/file_access.h"
+#include "core/io/file_access_scope.h"
 #include "core/object/class_db.h"
 #include "core/os/os.h"
 #include "core/os/time.h"
@@ -188,15 +189,18 @@ DirAccess::AccessType DirAccess::get_access_type() const {
 }
 
 String DirAccess::fix_path(const String &p_path) const {
+	if (p_path.is_relative_path()) {
+		return p_path;
+	}
 	switch (_access_type) {
 		case ACCESS_RESOURCES: {
 			if (ProjectSettings::get_singleton()) {
 				if (p_path.begins_with("res://")) {
 					String resource_path = ProjectSettings::get_singleton()->get_resource_path();
 					if (!resource_path.is_empty()) {
-						return p_path.replace_first("res:/", resource_path);
+						return FileAccessScope::resolve_path(p_path.replace_first("res:/", resource_path));
 					}
-					return p_path.replace_first("res://", "");
+					return FileAccessScope::resolve_path(p_path.replace_first("res://", ""));
 				}
 			}
 
@@ -205,20 +209,20 @@ String DirAccess::fix_path(const String &p_path) const {
 			if (p_path.begins_with("user://")) {
 				String data_dir = OS::get_singleton()->get_user_data_dir();
 				if (!data_dir.is_empty()) {
-					return p_path.replace_first("user:/", data_dir);
+					return FileAccessScope::resolve_path(p_path.replace_first("user:/", data_dir));
 				}
-				return p_path.replace_first("user://", "");
+				return FileAccessScope::resolve_path(p_path.replace_first("user://", ""));
 			}
 
 		} break;
 		case ACCESS_FILESYSTEM: {
-			return p_path;
+			return FileAccessScope::resolve_path(p_path);
 		} break;
 		case ACCESS_MAX:
 			break; // Can't happen, but silences warning
 	}
 
-	return p_path;
+	return FileAccessScope::resolve_path(p_path);
 }
 
 DirAccess::CreateFunc DirAccess::create_func[ACCESS_MAX] = { nullptr, nullptr, nullptr };

@@ -36,6 +36,7 @@
 #include "core/io/file_access_compressed.h"
 #include "core/io/file_access_encrypted.h"
 #include "core/io/file_access_pack.h"
+#include "core/io/file_access_scope.h"
 #include "core/io/marshalls.h"
 #include "core/io/resource_uid.h"
 #include "core/object/class_db.h"
@@ -271,9 +272,9 @@ String FileAccess::fix_path(const String &p_path) const {
 				if (r_path.begins_with("res://")) {
 					String resource_path = ProjectSettings::get_singleton()->get_resource_path();
 					if (!resource_path.is_empty()) {
-						return r_path.replace("res:/", resource_path);
+						return FileAccessScope::resolve_path(r_path.replace("res:/", resource_path));
 					}
-					return r_path.replace("res://", "");
+					return FileAccessScope::resolve_path(r_path.replace("res://", ""));
 				}
 			}
 
@@ -282,23 +283,23 @@ String FileAccess::fix_path(const String &p_path) const {
 			if (r_path.begins_with("user://")) {
 				String data_dir = OS::get_singleton()->get_user_data_dir();
 				if (!data_dir.is_empty()) {
-					return r_path.replace("user:/", data_dir);
+					return FileAccessScope::resolve_path(r_path.replace("user:/", data_dir));
 				}
-				return r_path.replace("user://", "");
+				return FileAccessScope::resolve_path(r_path.replace("user://", ""));
 			}
 
 		} break;
 		case ACCESS_PIPE: {
-			return r_path;
+			return FileAccessScope::resolve_path(r_path);
 		} break;
 		case ACCESS_FILESYSTEM: {
-			return r_path;
+			return FileAccessScope::resolve_path(r_path);
 		} break;
 		case ACCESS_MAX:
 			break; // Can't happen, but silences warning
 	}
 
-	return r_path;
+	return FileAccessScope::resolve_path(r_path);
 }
 
 /* these are all implemented for ease of porting, then can later be optimized */
@@ -685,6 +686,9 @@ Error FileAccess::set_unix_permissions(const String &p_file, BitField<FileAccess
 
 	Ref<FileAccess> fa = create_for_path(p_file);
 	ERR_FAIL_COND_V_MSG(fa.is_null(), ERR_CANT_CREATE, vformat("Cannot create FileAccess for path '%s'.", p_file));
+	if (!FileAccessScope::check_write(fa->fix_path(p_file))) {
+		return ERR_UNAUTHORIZED;
+	}
 
 	Error err = fa->_set_unix_permissions(p_file, p_permissions);
 	return err;
@@ -708,6 +712,9 @@ Error FileAccess::set_hidden_attribute(const String &p_file, bool p_hidden) {
 
 	Ref<FileAccess> fa = create_for_path(p_file);
 	ERR_FAIL_COND_V_MSG(fa.is_null(), ERR_CANT_CREATE, vformat("Cannot create FileAccess for path '%s'.", p_file));
+	if (!FileAccessScope::check_write(fa->fix_path(p_file))) {
+		return ERR_UNAUTHORIZED;
+	}
 
 	Error err = fa->_set_hidden_attribute(p_file, p_hidden);
 	return err;
@@ -731,6 +738,9 @@ Error FileAccess::set_read_only_attribute(const String &p_file, bool p_ro) {
 
 	Ref<FileAccess> fa = create_for_path(p_file);
 	ERR_FAIL_COND_V_MSG(fa.is_null(), ERR_CANT_CREATE, vformat("Cannot create FileAccess for path '%s'.", p_file));
+	if (!FileAccessScope::check_write(fa->fix_path(p_file))) {
+		return ERR_UNAUTHORIZED;
+	}
 
 	Error err = fa->_set_read_only_attribute(p_file, p_ro);
 	return err;
@@ -769,6 +779,9 @@ Error FileAccess::set_extended_attribute(const String &p_file, const String &p_a
 
 	Ref<FileAccess> fa = create_for_path(p_file);
 	ERR_FAIL_COND_V_MSG(fa.is_null(), ERR_CANT_CREATE, vformat("Cannot create FileAccess for path '%s'.", p_file));
+	if (!FileAccessScope::check_write(fa->fix_path(p_file))) {
+		return ERR_UNAUTHORIZED;
+	}
 
 	return fa->_set_extended_attribute(p_file, p_attribute_name, p_data);
 }
@@ -780,6 +793,9 @@ Error FileAccess::set_extended_attribute_string(const String &p_file, const Stri
 
 	Ref<FileAccess> fa = create_for_path(p_file);
 	ERR_FAIL_COND_V_MSG(fa.is_null(), ERR_CANT_CREATE, vformat("Cannot create FileAccess for path '%s'.", p_file));
+	if (!FileAccessScope::check_write(fa->fix_path(p_file))) {
+		return ERR_UNAUTHORIZED;
+	}
 
 	PackedByteArray data;
 	CharString cs = p_data.utf8();
@@ -798,6 +814,9 @@ Error FileAccess::remove_extended_attribute(const String &p_file, const String &
 
 	Ref<FileAccess> fa = create_for_path(p_file);
 	ERR_FAIL_COND_V_MSG(fa.is_null(), ERR_CANT_CREATE, vformat("Cannot create FileAccess for path '%s'.", p_file));
+	if (!FileAccessScope::check_write(fa->fix_path(p_file))) {
+		return ERR_UNAUTHORIZED;
+	}
 
 	return fa->_remove_extended_attribute(p_file, p_attribute_name);
 }

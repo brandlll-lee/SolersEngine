@@ -34,6 +34,7 @@
 #include "core/io/config_file.h"
 #include "core/io/dir_access.h"
 #include "core/io/file_access.h"
+#include "core/io/file_access_scope.h"
 #include "core/io/image.h"
 #include "core/io/json.h"
 #include "core/io/resource_loader.h"
@@ -654,6 +655,40 @@ TEST_CASE("[SolersReflectionService] member_query reports unmatched tokens from 
 		CHECK(siblings.has("PhysicalSkyMaterial"));
 	}
 	CHECK(saw_sun_disk);
+}
+
+TEST_CASE("[SolersTransaction] file scopes restrict writes and preserve output paths") {
+	const String directory = TestUtils::get_temp_path("solers_file_scope");
+	SolersTestPaths cleanup;
+	cleanup.add(directory);
+	REQUIRE(DirAccess::make_dir_recursive_absolute(directory.path_join("task")) == OK);
+	const String original = directory.path_join("source.txt");
+	const String staged = directory.path_join("task/output.txt");
+	FileAccess::open(original, FileAccess::WRITE)->store_string("original");
+	{
+		FileAccessScope scope(directory.path_join("task"));
+		CHECK(FileAccess::open(original, FileAccess::WRITE).is_null());
+		CHECK(DirAccess::remove_absolute(original) == ERR_UNAUTHORIZED);
+		CHECK(DirAccess::rename_absolute(original, staged) == ERR_UNAUTHORIZED);
+		CHECK_FALSE(FileAccessScope::check_write(directory.path_join("task-sibling/file")));
+		CHECK_FALSE(scope.get_denied_path().is_empty());
+		REQUIRE(FileAccess::open(staged, FileAccess::WRITE).is_valid());
+		{
+			FileAccessScope nested(directory.path_join("task/nested"));
+			CHECK(FileAccess::open(staged, FileAccess::WRITE).is_null());
+		}
+		CHECK(FileAccess::open(staged, FileAccess::WRITE).is_valid());
+	}
+	HashMap<String, String> redirects;
+	redirects[original] = staged;
+	{
+		FileAccessScope scope(directory.path_join("task"), redirects);
+		FileAccess::open(original, FileAccess::WRITE)->store_string("staged");
+		CHECK(FileAccess::get_file_as_string(original) == "staged");
+		CHECK(scope.get_denied_path().is_empty());
+	}
+	CHECK(FileAccess::get_file_as_string(original) == "original");
+	CHECK(FileAccess::get_file_as_string(staged) == "staged");
 }
 
 TEST_CASE("[SolersTransaction] editor tools share native history and persist loadable scenes") {

@@ -32,6 +32,7 @@
 
 #if defined(UNIX_ENABLED)
 
+#include "core/io/file_access_scope.h"
 #include "core/string/ustring.h"
 
 #include <fcntl.h>
@@ -66,6 +67,9 @@ Error FileAccessUnix::open_internal(const String &p_path, int p_mode_flags) {
 
 	path_src = p_path;
 	path = fix_path(p_path);
+	if ((p_mode_flags & WRITE) && !FileAccessScope::check_write(path)) {
+		return ERR_UNAUTHORIZED;
+	}
 	//printf("opening %s, %i\n", path.utf8().get_data(), Memory::get_static_mem_usage());
 
 	ERR_FAIL_COND_V_MSG(f, ERR_ALREADY_IN_USE, "File is already in use.");

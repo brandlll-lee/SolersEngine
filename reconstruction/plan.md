@@ -50,7 +50,7 @@ Controlled file publication remains a later unit. Do not begin broad scene-owner
 
 Local artifact: SHA-256 `6B52439D2BCEFF42E6648877771CE1619B0EEA6904CC427BBAA3E66DC28235B4` for `bin/solers.windows.editor.dev.x86_64.exe`; it reports `4.7.1.stable.custom_build.2dd84babd`. This unit changes tests and records only; no fresh engine build was run.
 
-## Current unit: scene state revisions
+## Completed unit: scene state revisions
 
 Goal: reject stale scene edits, script publication and editor capture requests after editing, undo/redo, branching and scene reopen. Keep native undo and saved-version behavior.
 
@@ -63,6 +63,30 @@ Delivery: migrate schemas, producers, callers and tests together. Run the J8 bui
 Results: the history gate now passes. Old requests are rejected after branching, merged actions, history clearing, explicit unsaved marking, shared-resource edits and scene reopen. A script is rejected after an edit/undo/save round trip even when the target SHA is unchanged. Native menu undo/redo still produces `3,2,1,0,1,2,3`. Stale and missing editor capture receipts are rejected before rendering. The resource fixture passes; the cross-scene file-write gate still fails and keeps the full isolation probe exit at 2.
 
 Checks: Windows J8 build (`accesskit=no d3d12=no`), 29 Solers cases / 233 assertions, native scene/import/RPC smoke and affected hooks passed. No GPU pixel readback was tested. One initial concurrent fixture import exited during editor teardown (`EditorNode::is_cmdline_mode`); sequential probes passed twice. Its cause remains INCONCLUSIVE. Probe projects and processes were removed; existing unrelated edits and artifacts remain untouched.
+
+## Current phase: authoring execution boundaries
+
+Scope: retain stale-receipt rejection; protect formal project files across scene-script failure, cancellation, timeout and publication; reproduce concurrent import teardown; verify actual GPU capture pixels. This phase does not complete world-state ownership migration.
+
+Order:
+
+1. Compare a task-local project with an engine file-access boundary using the existing callback fixture and an absolute-path write. Keep the smallest mechanism that covers measured file opens, saves, directory mutations and publication callbacks. Stage declared outputs. Preserve UIDs, dependency conflicts, approval and cancellation. OS processes and native extensions are not a security sandbox claim.
+2. Reproduce import teardown with bounded concurrent imports in separate temporary projects. Fix its lifecycle owner only after locating the failing callback. Keep the reproduction as a regression check.
+3. Run the capture service with the installed GPU renderer. Read the saved PNG, verify known pixels, its hash, dimensions and stale-source rejection. A pending receipt or a dummy renderer is insufficient evidence.
+
+Acceptance: all history/resource/cross-scene gates pass; failed or cancelled writes preserve source bytes and UIDs; valid scene and declared-output publication reloads in a fresh process; bounded concurrent imports exit cleanly; GPU evidence contains the expected image. Record unsupported cases explicitly.
+
+Delivery: independently verifiable commits with relevant build/tests and cleanup. Use this plan, append important decisions, retain reproducible tests, and preserve pre-existing edits. Run publication hooks twice and the J8 build/full Solers suite on the final commits. Do not push in this phase.
+
+### File publication results
+
+- A copied project isolated `res://` writes but allowed an absolute path to overwrite the source. Use an engine file-access scope for scene-authority tasks and synchronous editor publication/edit callbacks.
+- Declared outputs and UID sidecars stay in the task directory. Publish only after child exit, input/output hash checks and scene-revision checks. Restore outputs on publication failure; retain recovery files if restoration fails.
+- The isolation probe passes all three gates. Native undo/redo stays ordered; B stays at x=0 on disk with the same UID, while the unsaved editor B stays at x=7. Direct writes, directory mutations, UID replacement and publication callbacks are rejected. Explicit failure, timeout, cancellation and output conflicts preserve formal output files and sidecars. Fresh-process reload passes.
+- Windows J8 build, 30 Solers cases / 246 assertions, native scene/import/RPC/permission/cancel/timeout smoke and affected hooks pass.
+- Removed the result-file readiness shortcut: publication waits for process exit. Replaced direct declared-output writes with staging. No module became unused in this unit.
+- Limits: this is an engine API boundary, not an OS sandbox. Native extensions, external programs, pre-existing writable handles, deferred callbacks after publication and multi-file crash recovery remain outside support. Unix changes are untested. Some GDScript runtime diagnostics still return successful task results; use explicit `ctx.fail` for verified rollback.
+- Successful probes remove their temporary projects. Automatic approval blocked removal of the failed-run directory `solers-gpu-x9dr3qws`; it remains local. Existing unrelated edits and artifacts remain preserved.
 
 ## Verification
 

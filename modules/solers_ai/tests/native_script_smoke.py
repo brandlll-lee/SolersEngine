@@ -195,9 +195,20 @@ func _enter_tree():
 """
 
 
-def run(editor: Path, project: Path, script: str, *options: str) -> subprocess.CompletedProcess[str]:
+def run(
+    editor: Path, project: Path, script: str, *options: str, headless: bool = True
+) -> subprocess.CompletedProcess[str]:
+    if sys.platform == "win32" and editor.name.endswith(".console.exe"):
+        editor = editor.with_name(editor.name.replace(".console.exe", ".exe"))
     process = subprocess.Popen(
-        [str(editor), "--headless", "--path", str(project), *(["--script", script] if script else []), *options],
+        [
+            str(editor),
+            *(["--headless"] if headless else []),
+            "--path",
+            str(project),
+            *(["--script", script] if script else []),
+            *options,
+        ],
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,

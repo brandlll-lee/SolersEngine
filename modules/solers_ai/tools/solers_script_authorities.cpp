@@ -29,7 +29,9 @@
 /**************************************************************************/
 
 #include "core/config/engine.h"
+#include "core/config/project_settings.h"
 #include "core/io/config_file.h"
+#include "core/io/file_access_scope.h"
 #include "core/io/resource_loader.h"
 #include "core/io/resource_saver.h"
 #include "editor/editor_data.h"
@@ -123,14 +125,22 @@ static Dictionary _publish_scene_authority(const String &p_path, const Dictionar
 	if (!(bool)data.get("authored_state_changed", false)) {
 		return p_result;
 	}
+	FileAccessScope writes(ProjectSettings::get_singleton()->globalize_path(ProjectSettings::get_singleton()->get_project_data_path()));
 	const Ref<PackedScene> packed = ResourceLoader::load(data.get("staged_scene", String()), "PackedScene", ResourceFormatLoader::CACHE_MODE_IGNORE_DEEP);
 	Node *root = packed.is_valid() ? packed->instantiate(Engine::get_singleton()->is_editor_hint() ? PackedScene::GEN_EDIT_STATE_MAIN : PackedScene::GEN_EDIT_STATE_DISABLED) : nullptr;
+	if (!writes.get_denied_path().is_empty()) {
+		if (root) {
+			memdelete(root);
+		}
+		return _authority_error("SCRIPT_WRITE_DENIED", "Scene publication attempted an undeclared write: " + writes.get_denied_path());
+	}
 	if (!root) {
 		return _authority_error("SCENE_LOAD_FAILED", "The staged scene could not be instantiated.");
 	}
 	EditorNode *editor = EditorNode::get_singleton();
 	if (!editor) {
 		memdelete(root);
+		writes.allow_write(ProjectSettings::get_singleton()->globalize_path(p_path));
 		const Error saved = ResourceSaver::save(packed, p_path);
 		if (saved != OK) {
 			return _authority_error("SCENE_SAVE_FAILED", vformat("Failed to save scene, error %d.", saved));
@@ -157,6 +167,13 @@ static Dictionary _publish_scene_authority(const String &p_path, const Dictionar
 	history->add_do_reference(root);
 	history->add_undo_reference(previous);
 	history->commit_action();
+	if (!writes.get_denied_path().is_empty()) {
+		history->undo_history(id);
+		history->get_history_undo_redo(id)->discard_redo();
+		history->set_history_as_saved(id);
+		return _authority_error("SCRIPT_WRITE_DENIED", "Scene activation attempted an undeclared write: " + writes.get_denied_path());
+	}
+	writes.allow_write(ProjectSettings::get_singleton()->globalize_path(p_path));
 	const Error saved = editor->save_scene_to_path(p_path, false);
 	if (saved != OK) {
 		history->undo_history(id);

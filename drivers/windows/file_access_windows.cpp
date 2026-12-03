@@ -33,6 +33,7 @@
 #include "file_access_windows.h"
 
 #include "core/config/project_settings.h"
+#include "core/io/file_access_scope.h"
 #include "core/os/os.h"
 #include "core/string/print_string.h"
 
@@ -90,7 +91,7 @@ String FileAccessWindows::fix_path(const String &p_path) const {
 		GetCurrentDirectoryW(current_dir_name.size(), (LPWSTR)current_dir_name.ptrw());
 		r_path = String::utf16((const char16_t *)current_dir_name.get_data()).trim_prefix(R"(\\?\)").replace_char('\\', '/').path_join(r_path);
 	}
-	r_path = r_path.simplify_path();
+	r_path = FileAccessScope::resolve_path(r_path.simplify_path());
 	r_path = r_path.replace_char('/', '\\');
 	if (!r_path.is_network_share_path() && !r_path.begins_with(R"(\\?\)")) {
 		r_path = R"(\\?\)" + r_path;
@@ -112,6 +113,9 @@ Error FileAccessWindows::open_internal(const String &p_path, int p_mode_flags) {
 
 	path_src = p_path;
 	path = fix_path(p_path);
+	if ((p_mode_flags & WRITE) && !FileAccessScope::check_write(path)) {
+		return ERR_UNAUTHORIZED;
+	}
 
 	const WCHAR *mode_string;
 

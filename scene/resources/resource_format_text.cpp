@@ -2165,7 +2165,11 @@ Error ResourceLoaderText::set_uid(Ref<FileAccess> p_f, ResourceUID::ID p_uid) {
 
 	Ref<FileAccess> fw;
 
-	fw = FileAccess::open(local_path + ".uidren", FileAccess::WRITE);
+	Error write_error = OK;
+	fw = FileAccess::open(local_path + ".uidren", FileAccess::WRITE, &write_error);
+	if (fw.is_null()) {
+		return write_error;
+	}
 	if (is_scene) {
 		fw->store_string("[gd_scene format=" + itos(format_version) + " uid=\"" + ResourceUID::get_singleton()->id_to_text(p_uid) + "\"]");
 	} else {

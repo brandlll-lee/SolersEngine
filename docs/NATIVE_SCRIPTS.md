@@ -48,6 +48,12 @@ Use `SolersScriptService.new().start_script("scene", {"target_path": "res://worl
 
 These services run without `EditorNode` or a model session. In the editor, scene publication uses the existing editor history.
 
+Scene authority scripts write through a task-local file scope. Declare generated files in `outputs`; their writes and UID sidecars remain staged until the subprocess exits and publication checks pass. Scene inputs, import metadata, outputs and editor revisions are checked for conflicts. An undeclared file write reports `SCRIPT_WRITE_DENIED`, including during synchronous publication callbacks. Failure, cancellation and timeout discard staged outputs. `OUTPUT_RECOVERY_REQUIRED` retains the task directory when output restoration fails.
+
+The same write checks cover synchronous `scene.edit` callbacks. The scope is implemented in the Windows and Unix engine file APIs; this change was tested on Windows. It is not an OS sandbox. External programs, native extensions, pre-existing writable handles and deferred callbacks after editor publication are outside this guarantee. Direct `--script` execution and asset-authority scripts retain their existing permissions. Multi-file publication does not provide crash recovery.
+
+Use `ctx.fail` to report script failure. Some GDScript runtime diagnostics do not propagate through `call_script_task` as failed tasks. They are not a verified rollback signal.
+
 Editor scene receipts carry an opaque `revision`. Pass the receipt from `scene.inspect` to `scene.edit.expected_state` or `render.capture.source_state`. Re-read it after a conflict. Revisions change on recorded edits, undo/redo, history clearing and scene reopen; they are valid only in the issuing editor process. Script publication checks the same history revisions and the source-file hash. Native undo versions remain separate from these conflict checks. Direct object or file writes that bypass these services are outside this receipt contract.
 
 ## Shared execution

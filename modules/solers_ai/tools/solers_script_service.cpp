@@ -36,6 +36,7 @@
 #include "core/io/config_file.h"
 #include "core/io/dir_access.h"
 #include "core/io/file_access.h"
+#include "core/io/file_access_scope.h"
 #include "core/io/json.h"
 #include "core/io/resource_format_binary.h"
 #include "core/io/resource_importer.h"
@@ -1036,6 +1037,56 @@ Dictionary SolersScriptService::start_authority_script(const StringName &p_autho
 	request["cancel_path"] = task.cancel_path;
 	request["timeout_msec"] = timeout_msec;
 	request["outputs"] = outputs;
+	if (p_authority == "scene") {
+		Vector<String> inputs;
+		inputs.push_back(target.value);
+		for (int i = 0; i < inputs.size(); i++) {
+			const String path = inputs[i];
+			if (task.input_files.has(path)) {
+				continue;
+			}
+			task.input_files[path] = FileAccess::get_sha256(path);
+			for (const char *suffix : { ".import", ".uid" }) {
+				task.input_files[path + suffix] = FileAccess::get_sha256(path + suffix);
+			}
+			List<String> dependencies;
+			ResourceLoader::get_dependencies(path, &dependencies);
+			for (const String &dependency : dependencies) {
+				const PackedStringArray parts = dependency.split("::");
+				String dependency_path = parts[0];
+				if (dependency_path.begins_with("uid://")) {
+					const ResourceUID::ID uid = ResourceUID::get_singleton()->text_to_id(dependency_path);
+					dependency_path = ResourceUID::get_singleton()->has_id(uid) ? ResourceUID::get_singleton()->get_id_path(uid) : parts[parts.size() - 1];
+				}
+				if (dependency_path.begins_with("res://") && FileAccess::exists(dependency_path) && !task.input_files.has(dependency_path)) {
+					inputs.push_back(dependency_path);
+				}
+			}
+		}
+		Dictionary staged_outputs;
+		PackedStringArray staged_paths = outputs;
+		for (const String &output : outputs) {
+			if (!outputs.has(output + ".uid")) {
+				staged_paths.push_back(output + ".uid");
+			}
+		}
+		for (int i = 0; i < staged_paths.size(); i++) {
+			const String output = staged_paths[i];
+			if (task.input_files.has(output)) {
+				_remove_task_files(task);
+				return _error("OUTPUT_INPUT_CONFLICT", "A declared output cannot replace the scene or its input dependencies.");
+			}
+			task.output_files[output] = FileAccess::exists(output) ? FileAccess::get_sha256(output) : String();
+			const String staged = global_directory.path_join("outputs").path_join(itos(i)).path_join(output.get_file());
+			if (DirAccess::make_dir_recursive_absolute(staged.get_base_dir()) != OK || (FileAccess::exists(output) && DirAccess::copy_absolute(output, staged) != OK)) {
+				_remove_task_files(task);
+				return _error("SCRIPT_TASK_CREATE_FAILED", "Could not stage a declared output.");
+			}
+			staged_outputs[output] = staged;
+		}
+		request["staged_outputs"] = staged_outputs;
+		task.staged_outputs = staged_outputs;
+	}
 	const String runner = "extends SceneTree\n\nconst REQUEST_PATH = " + JSON::stringify(request_path) + "\n\nfunc _initialize():\n    call_deferred(\"_run\")\n\nfunc _run():\n    var service = SolersScriptService.new()\n    var prepared = service.prepare_script_task(REQUEST_PATH)\n    if not prepared.get(\"ok\", false):\n        quit(1)\n        return\n    var context = prepared.data.context\n    var script = load(prepared.data.script_path)\n    if script == null:\n        context.fail(\"SCRIPT_LOAD_FAILED\", \"Godot could not load the authority script.\")\n    else:\n        var instance = RefCounted.new()\n        instance.set_script(script)\n        if not instance.has_method(\"run\"):\n            context.fail(\"SCRIPT_ENTRYPOINT_MISSING\", \"Authority scripts must define func run(ctx).\")\n        else:\n            var called = service.call_script_task(instance, context)\n            if not called.get(\"ok\", false):\n                context.fail(called.error.code, called.error.message)\n            else:\n                context.set_result(await called.data)\n    service.finish_script_task(context, REQUEST_PATH)\n    quit()\n";
 	if (_solers_write_script_task_file(script_path, source) != OK ||
 			_solers_write_script_task_file(runner_path, runner) != OK ||
@@ -1066,7 +1117,7 @@ bool SolersScriptService::is_authority_script_ready(const Dictionary &p_args) co
 		return true;
 	}
 	const bool running = OS::get_singleton()->is_process_running(task->process_id);
-	return FileAccess::exists(task->result_path) || !running || OS::get_singleton()->get_ticks_msec() >= task->deadline_msec;
+	return !running || OS::get_singleton()->get_ticks_msec() >= task->deadline_msec;
 }
 
 Dictionary SolersScriptService::poll_authority_script(const Dictionary &p_args) {
@@ -1077,23 +1128,82 @@ Dictionary SolersScriptService::poll_authority_script(const Dictionary &p_args) 
 	if (!task->result.is_empty()) {
 		return task->result;
 	}
-	const Dictionary result = _read_json_file(task->result_path);
+	const bool running = OS::get_singleton()->is_process_running(task->process_id);
+	const Dictionary result = running ? Dictionary() : _read_json_file(task->result_path);
 	if (!result.is_empty()) {
 		task->result = result;
 		const SolersScriptAuthority *authority = _get_authority(task->authority);
 		if ((bool)result.get("ok", false) && authority && authority->publish) {
-			if ((bool)Dictionary(result.get("data", Dictionary())).get("authored_state_changed", false)) {
+			if (task->authority == "scene" || (bool)Dictionary(result.get("data", Dictionary())).get("authored_state_changed", false)) {
 				const Dictionary current = authority->validate ? authority->validate(task->source_path) : _ok(Dictionary());
 				if (!(bool)current.get("ok", false) || !Dictionary(current.get("data", Dictionary())).recursive_equal(task->source_state, 0) || FileAccess::get_sha256(task->source_path) != task->source_sha256) {
 					task->result = _error("STATE_CONFLICT", "The target changed while the script ran; its staged scene was not committed.");
 					return task->result;
 				}
 			}
+			for (const Variant &path : task->input_files.keys()) {
+				if (FileAccess::get_sha256(path) != String(task->input_files[path])) {
+					task->result = _error("STATE_CONFLICT", "A scene input changed while the script ran.");
+					return task->result;
+				}
+			}
+			const Dictionary staged_outputs = task->staged_outputs;
+			Vector<String> published;
+			auto restore_outputs = [&]() {
+				bool restored = true;
+				for (const String &path : published) {
+					const String backup = String(staged_outputs[path]) + ".backup";
+					if (FileAccess::get_sha256(path) != FileAccess::get_sha256(staged_outputs[path])) {
+						restored = false;
+						continue;
+					}
+					if (String(task->output_files[path]).is_empty()) {
+						restored = DirAccess::remove_absolute(path) == OK && restored;
+					} else {
+						restored = DirAccess::copy_absolute(backup, path) == OK && restored;
+					}
+				}
+				if (!restored) {
+					task->retain_files = true;
+					task->result = _error("OUTPUT_RECOVERY_REQUIRED", "Output restoration failed; inspect the retained task files.");
+					task->result["data"] = Dictionary({ { "recovery_directory", task->directory } });
+				}
+				return restored;
+			};
+			for (const Variant &key : task->output_files.keys()) {
+				const String path = key;
+				const String expected = task->output_files[path];
+				if ((FileAccess::exists(path) ? FileAccess::get_sha256(path) : String()) != expected) {
+					task->result = _error("STATE_CONFLICT", "A declared output changed while the script ran.");
+					return task->result;
+				}
+				if (!expected.is_empty() && DirAccess::copy_absolute(path, String(staged_outputs[path]) + ".backup") != OK) {
+					task->result = _error("OUTPUT_PUBLISH_FAILED", "Could not preserve a declared output before publication.");
+					return task->result;
+				}
+			}
+			for (const Variant &key : task->output_files.keys()) {
+				const String path = key;
+				const String staged = staged_outputs[path];
+				if (!FileAccess::exists(staged)) {
+					continue;
+				}
+				const String temporary = path + "." + task->directory.get_file() + ".tmp";
+				if (DirAccess::copy_absolute(staged, temporary) != OK || DirAccess::rename_absolute(temporary, path) != OK) {
+					DirAccess::remove_absolute(temporary);
+					task->result = _error("OUTPUT_PUBLISH_FAILED", "Could not publish a declared output.");
+					restore_outputs();
+					return task->result;
+				}
+				published.push_back(path);
+			}
 			task->result = authority->publish(task->source_path, result);
+			if (!(bool)task->result.get("ok", false)) {
+				restore_outputs();
+			}
 		}
 		return task->result;
 	}
-	const bool running = OS::get_singleton()->is_process_running(task->process_id);
 	if (running && OS::get_singleton()->get_ticks_msec() >= task->deadline_msec) {
 		_solers_write_script_task_file(task->cancel_path, "cancel");
 		OS::get_singleton()->kill(task->process_id);
@@ -1131,7 +1241,9 @@ void SolersScriptService::complete_authority_script(const Dictionary &p_args) {
 	}
 	const ScriptTask finished = *task;
 	script_tasks.erase(task_id);
-	_remove_task_files(finished);
+	if (!finished.retain_files) {
+		_remove_task_files(finished);
+	}
 }
 
 Dictionary SolersScriptService::prepare_script_task(const String &p_request_path) {
@@ -1147,7 +1259,24 @@ Dictionary SolersScriptService::prepare_script_task(const String &p_request_path
 	if (!descriptor || target_path.is_empty()) {
 		return fail("SCRIPT_REQUEST_INVALID", "The script task request has no valid authority or target.");
 	}
+	if (authority == "scene") {
+		const Dictionary staged_outputs = request.get("staged_outputs", Dictionary());
+		HashMap<String, String> redirects;
+		for (const Variant &path : staged_outputs.keys()) {
+			redirects[ProjectSettings::get_singleton()->globalize_path(path)] = staged_outputs[path];
+		}
+		file_scope = memnew(FileAccessScope(String(request.get("result_path", String())).get_base_dir(), redirects));
+	}
 	const Dictionary prepared = descriptor->prepare(target_path);
+	if (file_scope && !file_scope->get_denied_path().is_empty()) {
+		if ((bool)prepared.get("ok", false)) {
+			Ref<SolersScriptContext> context;
+			context.instantiate();
+			context->initialize(authority, Dictionary(prepared["data"]).get("subject", Variant()), target_path, Dictionary(), false, PackedStringArray(), String(), String(), 0);
+			descriptor->release(context);
+		}
+		return fail("SCRIPT_WRITE_DENIED", "Scene initialization attempted a write outside its task: " + file_scope->get_denied_path());
+	}
 	if (!(bool)prepared.get("ok", false)) {
 		_write_task_result(request, prepared);
 		return prepared;
@@ -1193,6 +1322,12 @@ Dictionary SolersScriptService::finish_script_task(const Ref<SolersScriptContext
 		return result;
 	}
 	auto release = [&]() { authority->release(p_context); };
+	if (file_scope && !file_scope->get_denied_path().is_empty()) {
+		release();
+		const Dictionary failure = _error("SCRIPT_WRITE_DENIED", "The script attempted a write outside its task: " + file_scope->get_denied_path());
+		_write_task_result(request, failure);
+		return failure;
+	}
 	if (p_context->has_failed() || p_context->is_cancelled()) {
 		Dictionary result;
 		result["ok"] = false;
@@ -1220,6 +1355,12 @@ Dictionary SolersScriptService::finish_script_task(const Ref<SolersScriptContext
 	}
 	release();
 
+	if (file_scope && !file_scope->get_denied_path().is_empty()) {
+		const Dictionary failure = _error("SCRIPT_WRITE_DENIED", "Scene finalization attempted a write outside its task: " + file_scope->get_denied_path());
+		_write_task_result(request, failure);
+		return failure;
+	}
+
 	Array output_receipts;
 	for (const Variant &output_value : Array(request.get("outputs", Array()))) {
 		const String output = output_value;
@@ -1237,6 +1378,9 @@ Dictionary SolersScriptService::finish_script_task(const Ref<SolersScriptContext
 }
 
 SolersScriptService::~SolersScriptService() {
+	if (file_scope) {
+		memdelete(file_scope);
+	}
 	while (!script_tasks.is_empty()) {
 		complete_authority_script(Dictionary({ { "task_id", script_tasks.begin()->key } }));
 	}

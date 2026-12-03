@@ -32,6 +32,7 @@
 
 #include "core/config/project_settings.h"
 #include "core/io/file_access.h"
+#include "core/io/file_access_scope.h"
 #include "core/io/resource_loader.h"
 #include "core/object/class_db.h"
 #include "core/object/script_language.h"
@@ -106,6 +107,9 @@ Error ResourceSaver::save(RequiredParam<Resource> rp_resource, const String &p_p
 		path = p_resource->get_path();
 	}
 	ERR_FAIL_COND_V_MSG(path.is_empty(), ERR_INVALID_PARAMETER, "Can't save resource to empty path. Provide non-empty path or a Resource with non-empty resource_path.");
+	if (!FileAccessScope::check_write(FileAccessScope::resolve_path(ProjectSettings::get_singleton()->globalize_path(path)))) {
+		return ERR_UNAUTHORIZED;
+	}
 
 	Error err = ERR_FILE_UNRECOGNIZED;
 

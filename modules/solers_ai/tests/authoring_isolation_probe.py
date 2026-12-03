@@ -31,6 +31,7 @@ func _initialize():
 		var packed = PackedScene.new()
 		assert(packed.pack(world) == OK)
 		assert(ResourceSaver.save(packed, "res://%s.tscn" % scene_name.to_lower()) == OK)
+		assert(ResourceSaver.set_uid("res://%s.tscn" % scene_name.to_lower(), ResourceUID.create_id()) == OK)
 		world.free()
 	print(JSON.stringify({"created": true, "editor": Engine.is_editor_hint()}))
 	quit()
@@ -44,15 +45,26 @@ extends Node3D
 		cascade = value
 		if not value:
 			return
-		var peer = Engine.get_meta("probe_peer", null)
+		var peer = Engine.get_meta("probe_peer") if Engine.has_meta("probe_peer") else null
 		var owned = peer == null
 		if owned:
 			peer = ResourceLoader.load("res://b.tscn", "PackedScene", ResourceLoader.CACHE_MODE_IGNORE_DEEP).instantiate()
 		peer.position.x = 91
 		var packed = PackedScene.new()
 		assert(packed.pack(peer) == OK)
-		assert(ResourceSaver.save(packed, "res://b.tscn") == OK)
+		ResourceSaver.save(packed, "res://b.tscn")
 		if owned:
+			peer.free()
+
+@export var publish_cascade: bool = false:
+	set(value):
+		publish_cascade = value
+		if value and Engine.is_editor_hint():
+			var packed = PackedScene.new()
+			var peer = Node3D.new()
+			peer.name = "B"
+			assert(packed.pack(peer) == OK)
+			ResourceSaver.save(packed, "res://b.tscn")
 			peer.free()
 """
 
@@ -151,11 +163,12 @@ func history_action(redo = false):
 		nodes.append_array(node.get_children())
 	assert(false, "The native editor history shortcut was not found")
 
-func start(body):
+func start(body, outputs = [], timeout_msec = 5000):
 	var started = scripts.start_script("scene", {
 		"target_path": "res://a.tscn",
 		"source": "extends RefCounted\\nfunc run(ctx):\\n" + body,
-		"timeout_msec": 5000,
+		"timeout_msec": timeout_msec,
+		"outputs": outputs,
 	}, "isolation-probe")
 	assert(started.ok, str(started))
 	return started.data.poll_args
@@ -316,17 +329,80 @@ func _run():
 	baseline.position = Vector3.ZERO
 	assert(initial_peer.pack(baseline) == OK)
 	assert(ResourceSaver.save(initial_peer, "res://b.tscn") == OK)
+	assert(ResourceSaver.set_uid("res://b.tscn", ResourceUID.create_id()) == OK)
 	baseline.free()
 	peer_digest = FileAccess.get_sha256("res://b.tscn")
 	var peer_uid = ResourceLoader.get_resource_uid("res://b.tscn")
+	var edit_denied = tools.call_tool("scene.edit", {
+		"expected_state": state(),
+		"operations": [{"type": "update", "node_path": ".", "properties": {"cascade": true}}],
+	})
+	assert(not edit_denied.ok and edit_denied.error.code == "SCRIPT_WRITE_DENIED", str(edit_denied))
+	assert(not a.cascade)
+	assert(FileAccess.get_sha256("res://b.tscn") == peer_digest)
 	args = start("\\tctx.get_subject().cascade = true\\n\\tctx.mark_changed()\\n\\tctx.fail('PROBE_ABORT', 'Abort after the cross-scene callback.')\\n")
 	aborted = await finish(args)
-	assert(not aborted.ok and aborted.error.code == "PROBE_ABORT", str(aborted))
+	assert(not aborted.ok and aborted.error.code == "SCRIPT_WRITE_DENIED", str(aborted))
+	var denied_operations = [
+		"FileAccess.open('res://b.tscn', FileAccess.WRITE)",
+		"FileAccess.open(ProjectSettings.globalize_path('res://b.tscn'), FileAccess.WRITE)",
+		"FileAccess.open_compressed('res://b.tscn', FileAccess.WRITE)",
+		"DirAccess.rename_absolute('res://b.tscn', 'res://moved.tscn')",
+		"DirAccess.remove_absolute('res://b.tscn')",
+		"DirAccess.make_dir_absolute('res://unexpected')",
+		"ResourceSaver.set_uid('res://b.tscn', ResourceUID.create_id())",
+		"FileAccess.set_read_only_attribute('res://b.tscn', true)",
+	]
+	for operation in denied_operations:
+		var denied = await finish(start("\\t" + operation + "\\n"))
+		assert(not denied.ok and denied.error.code == "SCRIPT_WRITE_DENIED", operation + str(denied))
+		assert(FileAccess.get_sha256("res://b.tscn") == peer_digest)
+	var output = "res://generated.txt"
+	var output_body = "\\tFileAccess.open('res://generated.txt', FileAccess.WRITE).store_string('generated')\\n"
+	output_body += "\\tFileAccess.open('res://generated.txt.uid', FileAccess.WRITE).store_string('uid://b123')\\n"
+	var failed_output = await finish(start(output_body + "\\tctx.fail('PROBE_ABORT', 'Abort output')\\n", [output]))
+	assert(not failed_output.ok and not FileAccess.file_exists(output), str(failed_output))
+	assert(not FileAccess.file_exists(output + ".uid"))
+	var output_result = await finish(start(output_body, [output]))
+	assert(output_result.ok and FileAccess.get_file_as_string(output) == "generated", str(output_result))
+	assert(FileAccess.get_file_as_string(output + ".uid") == "uid://b123")
+	args = start(output_body, [output])
+	FileAccess.open(output, FileAccess.WRITE).store_string("human")
+	FileAccess.open(output + ".uid", FileAccess.WRITE).store_string("uid://b456")
+	var output_conflict = await finish(args)
+	assert(not output_conflict.ok and output_conflict.error.code == "STATE_CONFLICT", str(output_conflict))
+	assert(FileAccess.get_file_as_string(output) == "human")
+	assert(FileAccess.get_file_as_string(output + ".uid") == "uid://b456")
+	var publish_denied = await finish(start(output_body + "\\tctx.get_subject().publish_cascade = true\\n\\tctx.mark_changed()\\n", [output]))
+	assert(not publish_denied.ok and publish_denied.error.code == "SCRIPT_WRITE_DENIED", str(publish_denied))
+	assert(FileAccess.get_file_as_string(output) == "human")
+	assert(FileAccess.get_file_as_string(output + ".uid") == "uid://b456")
+	var timed_out = await finish(start(output_body + "\\tawait ctx.get_subject().get_tree().create_timer(10).timeout\\n", [output], 1000))
+	assert(not timed_out.ok and timed_out.error.code == "SCRIPT_TIMEOUT", str(timed_out))
+	assert(FileAccess.get_file_as_string(output) == "human")
+	args = start(output_body + "\\tawait ctx.get_subject().get_tree().create_timer(10).timeout\\n", [output])
+	var staged_output = "res://.godot/solers/script_tasks/%s/outputs/0/generated.txt" % args.task_id
+	while true:
+		var progress = scripts.poll_authority_script(args)
+		assert(progress.ok and progress.data.get("status", "") == "pending", str(progress))
+		if FileAccess.get_file_as_string(staged_output) == "generated":
+			break
+		await get_tree().process_frame
+	scripts.complete_authority_script(args)
+	assert(FileAccess.get_file_as_string(output) == "human")
+	assert(FileAccess.get_file_as_string(output + ".uid") == "uid://b456")
+	assert(FileAccess.get_sha256("res://a.tscn") == scene_digest)
+	assert(FileAccess.get_sha256("res://b.tscn") == peer_digest)
 	var disk_peer = ResourceLoader.load("res://b.tscn", "PackedScene", ResourceLoader.CACHE_MODE_IGNORE_DEEP).instantiate()
 	var callback_result = {
 		"in_process_live_peer_changed": in_process_peer_changed,
 		"in_process_peer_file_changed": in_process_disk_changed,
 		"child_failure_reported": true,
+		"direct_writes_rejected": true,
+		"scene_edit_callback_rejected": true,
+		"outputs_staged": true,
+		"publication_callback_rejected": true,
+		"cancel_and_timeout_preserved_outputs": true,
 		"child_live_peer_unchanged": b.position.x == 7,
 		"child_peer_file_unchanged": FileAccess.get_sha256("res://b.tscn") == peer_digest,
 		"child_peer_disk_position": disk_peer.position.x,
@@ -420,6 +496,11 @@ def main() -> None:
                 observations["callbacks"][key]
                 for key in [
                     "child_live_peer_unchanged",
+                    "direct_writes_rejected",
+                    "scene_edit_callback_rejected",
+                    "outputs_staged",
+                    "publication_callback_rejected",
+                    "cancel_and_timeout_preserved_outputs",
                     "child_peer_file_unchanged",
                     "child_target_file_unchanged",
                     "peer_uid_unchanged",
