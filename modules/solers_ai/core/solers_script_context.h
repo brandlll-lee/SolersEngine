@@ -41,6 +41,7 @@
 
 class SolersScriptContext;
 class Image;
+class SceneWorkspace;
 
 struct SolersNativeScriptJob {
 	StringName id;
@@ -58,6 +59,7 @@ class SolersScriptContext : public RefCounted {
 
 	StringName authority;
 	Variant subject;
+	Ref<SceneWorkspace> scene_workspace;
 	String source_path;
 	Dictionary import_options;
 	PackedStringArray outputs;
@@ -98,6 +100,7 @@ public:
 
 	StringName get_authority() const { return authority; }
 	Object *get_subject() const;
+	void release_subject();
 	String get_source_path() const { return source_path; }
 	Dictionary get_import_options() const { return import_options.duplicate(true); }
 	void set_import_option(const StringName &p_name, const Variant &p_value);

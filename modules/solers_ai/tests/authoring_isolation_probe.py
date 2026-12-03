@@ -190,7 +190,11 @@ func _run():
 	tools.set_reflection_service(reflection)
 	tools.set_scene_observation(scenes)
 	tools.register_default_tools()
+	var workspace = SceneWorkspace.open_scene("res://a.tscn")
+	var original_root = workspace.get_root()
 	assert(tools.call_tool("scene.open", {"path": "res://a.tscn"}).ok)
+	assert(workspace.get_root() == original_root)
+	assert(workspace.get_root() == EditorInterface.get_edited_scene_root())
 	var history = EditorInterface.get_editor_undo_redo().get_history_undo_redo(state().history_id)
 	assert(edit_x(1).ok)
 	save()
@@ -198,6 +202,8 @@ func _run():
 	var reply = await finish(args)
 	assert(reply.ok, str(reply))
 	assert(edit_x(3).ok)
+	assert(workspace.get_root() == EditorInterface.get_edited_scene_root())
+	workspace = null
 	var values = [position_x()]
 	for index in 3:
 		history_action()

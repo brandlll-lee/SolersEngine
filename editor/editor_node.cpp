@@ -4943,6 +4943,12 @@ Error EditorNode::load_scene(const String &p_scene, bool p_ignore_broken_deps, b
 	if (idx == -1 || editor_data.get_edited_scene_root() || !editor_data.get_scene_path(idx).is_empty()) {
 		idx = editor_data.add_edited_scene(-1);
 	}
+	if (SceneWorkspace *existing = SceneWorkspace::find_scene(new_scene->get_scene_file_path())) {
+		if (existing->get_root() != new_scene) {
+			memdelete(new_scene);
+			new_scene = existing->get_root();
+		}
+	}
 	editor_data.set_scene_root(idx, new_scene);
 
 	const Ref<ConfigFile> editor_state_cf = _load_scene_config(lpath);

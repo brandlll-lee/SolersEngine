@@ -112,6 +112,24 @@ Limits: running-game mutations are not rolled back. This check uses the debug-en
 
 Next unit: move one complete scene create/open/query/edit/save/reload path to an editor-independent state owner, with UI and scripts sharing its state. Do not claim state ownership migration from this execution fix.
 
+## Active phase: shared scenes and runtime recovery
+
+Baseline: `cba1b5b65f34f8173c5961f64effedfe58694fa0`. Preserve existing local edits. Apply pstack's verifiable-unit and boundary rules.
+
+1. Move scene-root ownership and persistence into a scene workspace. Migrate editor records and authority publication to that owner. Native scripts and human tools must reference the same root. Verify standalone create/open/edit/save/reload, file conflicts, UID retention, shared identity and editor history. Remove the replaced root/path ownership.
+2. Add recovery for runtime transforms written through the script context. On failure, cancellation or timeout, restore recorded transforms only when their last written value still matches. Report deleted targets and conflicting writes. Keep arbitrary scripts and physical/audio/network state outside this recovery contract. Verify success, failure, cancellation, timeout, concurrent change and delayed execution.
+3. Separate editor-only sources from the runtime module. Build and exercise Windows editor and export configurations. Verify actual exported execution. Check available hosts before claiming other-system coverage; unavailable systems remain INCONCLUSIVE. Keep module availability and runtime safety explicit.
+
+Each unit requires focused real checks before the next starts. Run full Solers regression and existing isolation checks after integration. Retain only repeatable tests and key results. No remote push is requested for this phase.
+
+### Scene ownership results
+
+Standalone workspace creation, shared identity, modification, saving, UID retention, source-file conflict rejection and fresh-process reload pass. The editor adopts a pre-opened workspace and keeps its reference through agent publication. Existing native authoring smoke and all isolation gates pass. Native undo/redo still gives `3,2,1,0,1,2,3`. The full Windows suite passes: 31 cases / 266 assertions.
+
+Removed root/path fields and disposal from editor scene records and duplicate authority disposal. Workspace references own scene roots. Human undo remains in the native history manager; this unit does not move the whole editor transaction layer.
+
+The import teardown error recurred three times. A static documentation-cache callback runs after EditorNode disposal. Cache entry points now check their owner lifetime. The isolation check and 12 concurrent imports pass afterward. Keep the prior incident's historical verdict; this is the newly reproduced path.
+
 ## Verification
 
 ```powershell

@@ -337,7 +337,7 @@ Dictionary EditorData::get_scene_editor_states_with_selection(int p_idx) const {
 	Dictionary states = es.editor_states;
 
 	TypedArray<NodePath> selected_paths;
-	Node *root = es.root;
+	Node *root = es.workspace->get_root();
 	if (root) {
 		for (Node *node : es.selection) {
 			selected_paths.push_back(root->get_path_to(node));
@@ -397,7 +397,7 @@ void EditorData::load_editor_plugin_states_from_config(const Ref<ConfigFile> &p_
 	}
 	es.editor_states = states;
 
-	const Node *root = es.root;
+	const Node *root = es.workspace->get_root();
 	if (root && p_config_file->has_section_key("editor_states", "$selected_nodes")) {
 		TypedArray<NodePath> node_paths = p_config_file->get_value("editor_states", "$selected_nodes");
 		List<Node *> nodes;
@@ -458,6 +458,7 @@ void EditorData::set_scene_as_saved(int p_idx) {
 	ERR_FAIL_INDEX(p_idx, edited_scene.size());
 
 	undo_redo_manager->set_history_as_saved(edited_scene[p_idx].history_id);
+	edited_scene[p_idx].workspace->refresh_source();
 }
 
 bool EditorData::is_scene_changed(int p_idx) {
@@ -474,7 +475,7 @@ bool EditorData::is_scene_changed(int p_idx) {
 
 int EditorData::get_scene_history_id_from_path(const String &p_path) const {
 	for (const EditedScene &E : edited_scene) {
-		if (E.path == p_path) {
+		if (E.workspace->get_path() == p_path) {
 			return E.history_id;
 		}
 	}
@@ -651,8 +652,7 @@ int EditorData::add_edited_scene(int p_at_pos) {
 		p_at_pos = edited_scene.size();
 	}
 	EditedScene es;
-	es.root = nullptr;
-	es.path = String();
+	es.workspace.instantiate();
 	es.file_modified_time = 0;
 	es.history_current = -1;
 	es.live_edit_root = NodePath(String("/root"));
@@ -673,16 +673,17 @@ int EditorData::add_edited_scene(int p_at_pos) {
 
 void EditorData::remove_scene(int p_idx) {
 	ERR_FAIL_INDEX(p_idx, edited_scene.size());
-	if (edited_scene[p_idx].root) {
+	if (edited_scene[p_idx].workspace->get_root()) {
 		for (int i = 0; i < editor_plugins.size(); i++) {
-			editor_plugins[i]->notify_scene_closed(edited_scene[p_idx].root->get_scene_file_path());
+			editor_plugins[i]->notify_scene_closed(edited_scene[p_idx].workspace->get_root()->get_scene_file_path());
 		}
 
-		if (edited_scene[p_idx].root == SceneTree::get_singleton()->get_edited_scene_root()) {
+		if (edited_scene[p_idx].workspace->get_root() == SceneTree::get_singleton()->get_edited_scene_root()) {
 			SceneTree::get_singleton()->set_edited_scene_root(nullptr);
 		}
-		memdelete(edited_scene[p_idx].root);
-		edited_scene.write[p_idx].root = nullptr;
+		if (Node *parent = edited_scene[p_idx].workspace->get_root()->get_parent()) {
+			parent->remove_child(edited_scene[p_idx].workspace->get_root());
+		}
 	}
 
 	if (current_edited_scene > p_idx) {
@@ -691,8 +692,8 @@ void EditorData::remove_scene(int p_idx) {
 		current_edited_scene--;
 	}
 
-	if (!edited_scene[p_idx].path.is_empty()) {
-		EditorNode::get_singleton()->emit_signal("scene_closed", edited_scene[p_idx].path);
+	if (!edited_scene[p_idx].workspace->get_path().is_empty()) {
+		EditorNode::get_singleton()->emit_signal("scene_closed", edited_scene[p_idx].workspace->get_path());
 	}
 
 	if (undo_redo_manager->has_history(edited_scene[p_idx].history_id)) { // Might not exist if scene failed to load.
@@ -705,17 +706,15 @@ void EditorData::set_scene_root(int p_idx, Node *p_root) {
 	ERR_FAIL_INDEX(p_idx, edited_scene.size());
 	EditedScene &scene_info = edited_scene.write[p_idx];
 
-	scene_info.root = p_root;
-	if (p_root) {
-		if (p_root->is_instance()) {
-			scene_info.path = p_root->get_scene_file_path();
-		} else {
-			p_root->set_scene_file_path(scene_info.path);
-		}
+	SceneWorkspace *existing = p_root ? SceneWorkspace::find_scene(p_root->get_scene_file_path()) : nullptr;
+	if (existing && existing != scene_info.workspace.ptr()) {
+		scene_info.workspace = Ref<SceneWorkspace>(existing);
+	} else {
+		scene_info.workspace->set_root(p_root);
 	}
 
-	if (!scene_info.path.is_empty()) {
-		scene_info.file_modified_time = FileAccess::get_modified_time(scene_info.path);
+	if (!scene_info.workspace->get_path().is_empty()) {
+		scene_info.file_modified_time = FileAccess::get_modified_time(scene_info.workspace->get_path());
 	}
 }
 
@@ -753,13 +752,13 @@ bool EditorData::_find_updated_instances(Node *p_root, Node *p_node, HashSet<Str
 
 bool EditorData::check_and_update_scene(int p_idx) {
 	ERR_FAIL_INDEX_V(p_idx, edited_scene.size(), false);
-	if (!edited_scene[p_idx].root) {
+	if (!edited_scene[p_idx].workspace->get_root()) {
 		return false;
 	}
 
 	HashSet<String> checked_scenes;
 
-	bool must_reload = _find_updated_instances(edited_scene[p_idx].root, edited_scene[p_idx].root, checked_scenes);
+	bool must_reload = _find_updated_instances(edited_scene[p_idx].workspace->get_root(), edited_scene[p_idx].workspace->get_root(), checked_scenes);
 
 	if (must_reload) {
 		reload_scene_from_memory(p_idx, false);
@@ -772,7 +771,7 @@ bool EditorData::check_and_update_scene(int p_idx) {
 
 bool EditorData::reload_scene_from_memory(int p_idx, bool p_mark_unsaved) {
 	ERR_FAIL_INDEX_V(p_idx, edited_scene.size(), false);
-	if (!edited_scene[p_idx].root) {
+	if (!edited_scene[p_idx].workspace->get_root()) {
 		return false;
 	}
 
@@ -782,7 +781,7 @@ bool EditorData::reload_scene_from_memory(int p_idx, bool p_mark_unsaved) {
 	EditorProgress ep("update_scene", TTR("Updating Scene"), 2);
 	ep.step(TTR("Storing local changes..."), 0);
 	// Pack first, so it stores diffs to previous version of saved scene.
-	Error err = pscene->pack(edited_scene[p_idx].root);
+	Error err = pscene->pack(edited_scene[p_idx].workspace->get_root());
 	ERR_FAIL_COND_V(err != OK, false);
 	ep.step(TTR("Updating scene..."), 1);
 	Node *new_scene = pscene->instantiate(PackedScene::GEN_EDIT_STATE_MAIN);
@@ -791,15 +790,15 @@ bool EditorData::reload_scene_from_memory(int p_idx, bool p_mark_unsaved) {
 	// Transfer selection.
 	List<Node *> new_selection;
 	for (const Node *E : edited_scene.write[p_idx].selection) {
-		NodePath p = edited_scene[p_idx].root->get_path_to(E);
+		NodePath p = edited_scene[p_idx].workspace->get_root()->get_path_to(E);
 		Node *new_node = new_scene->get_node(p);
 		if (new_node) {
 			new_selection.push_back(new_node);
 		}
 	}
 
-	new_scene->set_scene_file_path(edited_scene[p_idx].root->get_scene_file_path());
-	Node *old_root = edited_scene[p_idx].root;
+	new_scene->set_scene_file_path(edited_scene[p_idx].workspace->get_root()->get_scene_file_path());
+	Node *old_root = edited_scene[p_idx].workspace->get_root();
 	EditorNode::get_singleton()->set_edited_scene(new_scene);
 	memdelete(old_root);
 	edited_scene.write[p_idx].selection = new_selection;
@@ -825,7 +824,7 @@ int EditorData::get_edited_scene() const {
 
 int EditorData::get_edited_scene_from_path(const String &p_path) const {
 	for (int i = 0; i < edited_scene.size(); i++) {
-		if (edited_scene[i].path == p_path) {
+		if (edited_scene[i].workspace->get_path() == p_path) {
 			return i;
 		}
 	}
@@ -838,13 +837,21 @@ void EditorData::set_edited_scene(int p_idx) {
 	current_edited_scene = p_idx;
 }
 
+Ref<SceneWorkspace> EditorData::get_scene_workspace(int p_idx) const {
+	if (p_idx < 0) {
+		p_idx = current_edited_scene;
+	}
+	ERR_FAIL_INDEX_V(p_idx, edited_scene.size(), Ref<SceneWorkspace>());
+	return edited_scene[p_idx].workspace;
+}
+
 Node *EditorData::get_edited_scene_root(int p_idx) {
 	if (p_idx < 0) {
 		ERR_FAIL_INDEX_V(current_edited_scene, edited_scene.size(), nullptr);
-		return edited_scene[current_edited_scene].root;
+		return edited_scene[current_edited_scene].workspace->get_root();
 	} else {
 		ERR_FAIL_INDEX_V(p_idx, edited_scene.size(), nullptr);
-		return edited_scene[p_idx].root;
+		return edited_scene[p_idx].workspace->get_root();
 	}
 }
 
@@ -887,10 +894,10 @@ uint64_t EditorData::get_scene_modified_time(int p_idx) const {
 
 String EditorData::get_scene_type(int p_idx) const {
 	ERR_FAIL_INDEX_V(p_idx, edited_scene.size(), String());
-	if (!edited_scene[p_idx].root) {
+	if (!edited_scene[p_idx].workspace->get_root()) {
 		return "";
 	}
-	return edited_scene[p_idx].root->get_class();
+	return edited_scene[p_idx].workspace->get_root()->get_class();
 }
 
 void EditorData::move_edited_scene_to_index(int p_idx) {
@@ -903,12 +910,12 @@ void EditorData::move_edited_scene_to_index(int p_idx) {
 
 Ref<Script> EditorData::get_scene_root_script(int p_idx) const {
 	ERR_FAIL_INDEX_V(p_idx, edited_scene.size(), Ref<Script>());
-	if (!edited_scene[p_idx].root) {
+	if (!edited_scene[p_idx].workspace->get_root()) {
 		return Ref<Script>();
 	}
-	Ref<Script> s = edited_scene[p_idx].root->get_script();
-	if (s.is_null() && edited_scene[p_idx].root->get_child_count()) {
-		Node *n = edited_scene[p_idx].root->get_child(0);
+	Ref<Script> s = edited_scene[p_idx].workspace->get_root()->get_script();
+	if (s.is_null() && edited_scene[p_idx].workspace->get_root()->get_child_count()) {
+		Node *n = edited_scene[p_idx].workspace->get_root()->get_child(0);
 		while (s.is_null() && n && !n->is_instance()) {
 			s = n->get_script();
 			n = n->get_parent();
@@ -919,14 +926,14 @@ Ref<Script> EditorData::get_scene_root_script(int p_idx) const {
 
 String EditorData::get_scene_title(int p_idx, bool p_always_strip_extension) const {
 	ERR_FAIL_INDEX_V(p_idx, edited_scene.size(), String());
-	if (!edited_scene[p_idx].root) {
+	if (!edited_scene[p_idx].workspace->get_root()) {
 		return TTR("[empty]");
 	}
-	if (edited_scene[p_idx].root->get_scene_file_path().is_empty()) {
+	if (edited_scene[p_idx].workspace->get_root()->get_scene_file_path().is_empty()) {
 		return TTR("[unsaved]");
 	}
 
-	const String filename = edited_scene[p_idx].root->get_scene_file_path().get_file();
+	const String filename = edited_scene[p_idx].workspace->get_root()->get_scene_file_path().get_file();
 	const String basename = filename.get_basename();
 
 	if (p_always_strip_extension) {
@@ -940,7 +947,7 @@ String EditorData::get_scene_title(int p_idx, bool p_always_strip_extension) con
 			continue;
 		}
 
-		if (edited_scene[i].root && basename == edited_scene[i].root->get_scene_file_path().get_file().get_basename()) {
+		if (edited_scene[i].workspace->get_root() && basename == edited_scene[i].workspace->get_root()->get_scene_file_path().get_file().get_basename()) {
 			return filename;
 		}
 	}
@@ -951,26 +958,12 @@ String EditorData::get_scene_title(int p_idx, bool p_always_strip_extension) con
 
 void EditorData::set_scene_path(int p_idx, const String &p_path) {
 	ERR_FAIL_INDEX(p_idx, edited_scene.size());
-	edited_scene.write[p_idx].path = p_path;
-
-	if (!edited_scene[p_idx].root) {
-		return;
-	}
-	edited_scene[p_idx].root->set_scene_file_path(p_path);
+	edited_scene.write[p_idx].workspace->set_path(p_path);
 }
 
 String EditorData::get_scene_path(int p_idx) const {
 	ERR_FAIL_INDEX_V(p_idx, edited_scene.size(), String());
-
-	if (edited_scene[p_idx].root) {
-		if (edited_scene[p_idx].root->get_scene_file_path().is_empty() && !edited_scene[p_idx].path.is_empty()) {
-			edited_scene[p_idx].root->set_scene_file_path(edited_scene[p_idx].path);
-		} else {
-			return edited_scene[p_idx].root->get_scene_file_path();
-		}
-	}
-
-	return edited_scene[p_idx].path;
+	return edited_scene[p_idx].workspace->get_path();
 }
 
 void EditorData::set_edited_scene_live_edit_root(const NodePath &p_root) {
@@ -1015,8 +1008,9 @@ Dictionary EditorData::restore_edited_scene_state(EditorSelection *p_selection, 
 
 void EditorData::clear_edited_scenes() {
 	for (int i = 0; i < edited_scene.size(); i++) {
-		if (edited_scene[i].root) {
-			memdelete(edited_scene[i].root);
+		Node *root = edited_scene[i].workspace->get_root();
+		if (root && root->get_parent()) {
+			root->get_parent()->remove_child(root);
 		}
 	}
 	edited_scene.clear();

@@ -74,3 +74,9 @@ runtime.free()
 `list_tools()` returns the actual catalog. `get_permissions().list_pending_requests()` exposes approval requests. The host can approve or reject a request. `cancel_call(call_id)` only cancels that script's current call. A terminal result is read once; a second read reports `CALL_NOT_FOUND`. The default timeout is 30 seconds. Pass a positive millisecond timeout as the fourth `start_call` argument.
 
 `start_rpc(args)` starts the existing authenticated local RPC transport. It shares the executor with script calls and retains its current wire protocol. `stop_rpc()` stops that listener. Adding the runtime Node to the tree polls it each frame; an unattached host must call `poll()`.
+
+## Scene workspaces
+
+`SceneWorkspace.create_scene(root)` takes ownership of a native node tree. Set its `res://` path and call `save()`. `SceneWorkspace.open_scene(path)` returns the existing workspace when it is already open. `get_root()` returns the live root used by the editor. Keep the workspace reference while using that root.
+
+Workspace persistence checks the source SHA and preserves the scene UID. An external file change returns `ERR_BUSY`. Raw node edits retain native script semantics; use the existing authoring task boundary for permissions, staged publication and execution receipts. Editor history remains the owner of human undo.

@@ -42,6 +42,7 @@
 #include "core/object/script_language.h"
 #include "core/os/os.h"
 #include "scene/main/scene_tree.h"
+#include "scene/main/scene_workspace.h"
 #include "scene/main/window.h"
 #include "servers/rendering/rendering_server.h"
 
@@ -89,6 +90,9 @@ void SolersScriptContext::initialize(const StringName &p_authority, const Varian
 		const String &p_cancel_path, uint64_t p_deadline_msec) {
 	authority = p_authority;
 	subject = p_subject;
+	if (p_authority == SNAME("scene")) {
+		scene_workspace = SceneWorkspace::create_scene(Object::cast_to<Node>(get_subject()));
+	}
 	source_path = p_source_path;
 	import_options = p_import_options.duplicate(true);
 	import_controls = p_import_controls;
@@ -100,6 +104,17 @@ void SolersScriptContext::initialize(const StringName &p_authority, const Varian
 
 Object *SolersScriptContext::get_subject() const {
 	return subject.get_type() == Variant::OBJECT ? subject.operator Object *() : nullptr;
+}
+
+void SolersScriptContext::release_subject() {
+	if (scene_workspace.is_valid()) {
+		Node *root = scene_workspace->get_root();
+		if (root && root->get_parent()) {
+			root->get_parent()->remove_child(root);
+		}
+		subject = Variant();
+		scene_workspace.unref();
+	}
 }
 
 void SolersScriptContext::set_import_option(const StringName &p_name, const Variant &p_value) {

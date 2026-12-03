@@ -32,6 +32,7 @@
 
 #include "core/templates/list.h"
 #include "scene/main/node.h"
+#include "scene/main/scene_workspace.h"
 #include "scene/resources/texture.h"
 
 class ConfigFile;
@@ -111,8 +112,7 @@ public:
 	};
 
 	struct EditedScene {
-		Node *root = nullptr;
-		String path;
+		Ref<SceneWorkspace> workspace;
 		uint64_t file_modified_time = 0;
 		Dictionary editor_states;
 		List<Node *> selection;
@@ -206,6 +206,7 @@ public:
 	int get_edited_scene() const;
 	int get_edited_scene_from_path(const String &p_path) const;
 	Node *get_edited_scene_root(int p_idx = -1);
+	Ref<SceneWorkspace> get_scene_workspace(int p_idx = -1) const;
 	int get_edited_scene_count() const;
 	Vector<EditedScene> get_edited_scenes() const;
 

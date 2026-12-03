@@ -191,14 +191,7 @@ static Dictionary _publish_scene_authority(const String &p_path, const Dictionar
 }
 
 static void _release_scene_authority(const Ref<SolersScriptContext> &p_context) {
-	Node *root = Object::cast_to<Node>(p_context->get_subject());
-	if (!root) {
-		return;
-	}
-	if (root->get_parent()) {
-		root->get_parent()->remove_child(root);
-	}
-	memdelete(root);
+	p_context->release_subject();
 }
 
 static Dictionary _prepare_asset_authority(const String &p_path) {

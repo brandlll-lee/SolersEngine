@@ -203,12 +203,12 @@ void GroupSettingsEditor::_modify_references(const StringName &p_name, const Str
 	int steps = scenes.size();
 	Vector<EditorData::EditedScene> edited_scenes = EditorNode::get_editor_data().get_edited_scenes();
 	for (const EditorData::EditedScene &es : edited_scenes) {
-		if (!es.root) {
+		if (!es.workspace->get_root()) {
 			continue;
 		}
-		if (es.path.is_empty()) {
+		if (es.workspace->get_path().is_empty()) {
 			++steps;
-		} else if (!scenes.has(es.path)) {
+		} else if (!scenes.has(es.workspace->get_path())) {
 			++steps;
 		}
 	}
@@ -221,15 +221,15 @@ void GroupSettingsEditor::_modify_references(const StringName &p_name, const Str
 	// Update opened scenes.
 	HashSet<String> edited_scenes_path;
 	for (const EditorData::EditedScene &es : edited_scenes) {
-		if (!es.root) {
+		if (!es.workspace->get_root()) {
 			continue;
 		}
-		progress.step(es.path, step++);
-		bool edited = p_is_rename ? rename_node_references(es.root, p_name, p_new_name) : remove_node_references(es.root, p_name);
-		if (!es.path.is_empty()) {
-			scenes.erase(es.path);
+		progress.step(es.workspace->get_path(), step++);
+		bool edited = p_is_rename ? rename_node_references(es.workspace->get_root(), p_name, p_new_name) : remove_node_references(es.workspace->get_root(), p_name);
+		if (!es.workspace->get_path().is_empty()) {
+			scenes.erase(es.workspace->get_path());
 			if (edited) {
-				edited_scenes_path.insert(es.path);
+				edited_scenes_path.insert(es.workspace->get_path());
 			}
 		}
 	}

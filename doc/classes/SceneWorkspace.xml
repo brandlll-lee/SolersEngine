@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="SceneWorkspace" inherits="RefCounted" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../class.xsd">
+	<brief_description>
+		Owns a scene root independently of an editor tab.
+	</brief_description>
+	<description>
+		A workspace retains one live [Node] tree and its project path. Reopening an existing workspace returns the same owner. The editor uses that owner when it opens the scene. Release all references to dispose of a detached scene.
+		Direct node changes use native Godot semantics. Use Solers authoring tasks for transactional edits, permissions, undo history and execution receipts.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="create_scene" qualifiers="static">
+			<return type="SceneWorkspace" />
+			<param index="0" name="root" type="Node" />
+			<description>
+				Takes ownership of [param root]. Returns its existing workspace if it already has an owner.
+			</description>
+		</method>
+		<method name="get_path" qualifiers="const">
+			<return type="String" />
+			<description>
+				Returns the project path, or an empty string for an unsaved scene.
+			</description>
+		</method>
+		<method name="get_root" qualifiers="const">
+			<return type="Node" />
+			<description>
+				Returns the live scene root. The workspace owns its lifetime.
+			</description>
+		</method>
+		<method name="open_scene" qualifiers="static">
+			<return type="SceneWorkspace" />
+			<param index="0" name="path" type="String" />
+			<description>
+				Returns the workspace for [param path]. Loads a scene when none exists. External resources use the native resource cache. The path must identify an editable project scene. Returns [code]null[/code] on failure.
+			</description>
+		</method>
+		<method name="save">
+			<return type="int" enum="Error" />
+			<description>
+				Packs and saves the live root. Returns [constant @GlobalScope.ERR_BUSY] if the source file changed since it was opened or saved, or if a save is already active. Retains the existing scene UID.
+			</description>
+		</method>
+		<method name="set_path">
+			<return type="void" />
+			<param index="0" name="path" type="String" />
+			<description>
+				Sets a project path. Another workspace cannot own the same path.
+			</description>
+		</method>
+	</methods>
+</class>
