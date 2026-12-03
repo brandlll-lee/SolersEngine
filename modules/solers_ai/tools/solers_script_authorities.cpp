@@ -84,7 +84,7 @@ static Dictionary _validate_scene_authority(const String &p_path) {
 		if (history->is_history_unsaved(id)) {
 			return _authority_error("SCENE_HAS_UNSAVED_CHANGES", "Save or revert the open scene before running an editor script on it.");
 		}
-		scenes.push_back(Dictionary({ { "root", (int64_t)editor_data.get_edited_scene_root(i)->get_instance_id() }, { "history_id", id }, { "version", (int64_t)history->get_history_undo_redo(id)->get_version() } }));
+		scenes.push_back(Dictionary({ { "root", (int64_t)editor_data.get_edited_scene_root(i)->get_instance_id() }, { "history_id", id }, { "revision", history->get_history_revision(id) } }));
 	}
 	return _authority_ok(Dictionary({ { "scenes", scenes } }));
 }
@@ -167,7 +167,7 @@ static Dictionary _publish_scene_authority(const String &p_path, const Dictionar
 	data.erase("staged_scene");
 	data["saved"] = true;
 	data["history_id"] = id;
-	data["version"] = (int64_t)history->get_history_undo_redo(id)->get_version();
+	data["revision"] = history->get_history_revision(id);
 	Dictionary result = p_result.duplicate();
 	result["data"] = data;
 	return _publish_authority_files(p_path, result);

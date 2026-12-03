@@ -197,7 +197,7 @@ func _enter_tree():
 
 def run(editor: Path, project: Path, script: str, *options: str) -> subprocess.CompletedProcess[str]:
     process = subprocess.Popen(
-        [str(editor), "--headless", "--path", str(project), "--script", script, *options],
+        [str(editor), "--headless", "--path", str(project), *(["--script", script] if script else []), *options],
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,

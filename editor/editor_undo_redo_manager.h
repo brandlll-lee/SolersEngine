@@ -59,6 +59,7 @@ public:
 	struct History {
 		int id = INVALID_HISTORY;
 		UndoRedo *undo_redo = nullptr;
+		uint64_t revision = 0;
 		uint64_t saved_version = 1;
 		List<Action> undo_stack;
 		List<Action> redo_stack;
@@ -66,12 +67,14 @@ public:
 
 private:
 	HashMap<int, History> history_map;
+	uint64_t revision_serial = 0;
 	Action pending_action;
 
 	bool forced_history = false;
 	bool is_committing = false;
 
 	History *_get_newest_undo();
+	void _advance_history_revision(int p_idx);
 
 protected:
 	static void _bind_methods();
@@ -83,6 +86,7 @@ protected:
 
 public:
 	History &get_or_create_history(int p_idx);
+	String get_history_revision(int p_idx);
 	UndoRedo *get_history_undo_redo(int p_idx) const;
 	int get_history_id_for_object(Object *p_object) const;
 	History &get_history_for_object(Object *p_object);

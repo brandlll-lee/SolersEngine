@@ -32,6 +32,7 @@
 #include "editor_undo_redo_manager.compat.inc"
 
 #include "core/io/resource.h"
+#include "core/object/callable_mp.h"
 #include "core/object/class_db.h"
 #include "core/os/os.h"
 #include "editor/debugger/editor_debugger_inspector.h"
@@ -47,12 +48,25 @@ EditorUndoRedoManager::History &EditorUndoRedoManager::get_or_create_history(int
 		History history;
 		history.undo_redo = memnew(UndoRedo);
 		history.id = p_idx;
+		history.revision = ++revision_serial;
 		history_map[p_idx] = history;
+		history.undo_redo->connect(SNAME("version_changed"), callable_mp(this, &EditorUndoRedoManager::_advance_history_revision).bind(p_idx));
 
 		EditorNode::get_singleton()->get_log()->register_undo_redo(history.undo_redo);
 		EditorDebuggerNode::get_singleton()->register_undo_redo(history.undo_redo);
 	}
 	return history_map[p_idx];
+}
+
+void EditorUndoRedoManager::_advance_history_revision(int p_idx) {
+	history_map[p_idx].revision = ++revision_serial;
+}
+
+String EditorUndoRedoManager::get_history_revision(int p_idx) {
+	const uint64_t revision = p_idx == INVALID_HISTORY ? revision_serial : get_or_create_history(p_idx).revision;
+	// External resource edits use the global history and can change any scene.
+	const History *global = history_map.getptr(GLOBAL_HISTORY);
+	return String::num_uint64((uint64_t)get_instance_id()) + ":" + String::num_uint64(revision) + ":" + String::num_uint64(global ? global->revision : 0);
 }
 
 UndoRedo *EditorUndoRedoManager::get_history_undo_redo(int p_idx) const {
@@ -389,6 +403,7 @@ void EditorUndoRedoManager::set_history_as_saved(int p_id) {
 
 void EditorUndoRedoManager::set_history_as_unsaved(int p_id) {
 	History &history = get_or_create_history(p_id);
+	_advance_history_revision(p_id);
 	history.saved_version = UNSAVED_VERSION;
 	emit_signal(SNAME("history_changed"));
 }
@@ -448,6 +463,9 @@ void EditorUndoRedoManager::clear_history(int p_idx, bool p_increase_version) {
 	if (p_idx != INVALID_HISTORY) {
 		History &history = get_or_create_history(p_idx);
 		history.undo_redo->clear_history(p_increase_version);
+		if (!p_increase_version) {
+			_advance_history_revision(p_idx);
+		}
 		history.undo_stack.clear();
 		history.redo_stack.clear();
 
@@ -465,6 +483,9 @@ void EditorUndoRedoManager::clear_history(int p_idx, bool p_increase_version) {
 			continue;
 		}
 		E.value.undo_redo->clear_history(p_increase_version);
+		if (!p_increase_version) {
+			_advance_history_revision(E.key);
+		}
 		E.value.undo_stack.clear();
 		E.value.redo_stack.clear();
 		set_history_as_saved(E.key);
@@ -494,6 +515,7 @@ int EditorUndoRedoManager::get_current_action_history_id() {
 
 void EditorUndoRedoManager::discard_history(int p_idx, bool p_erase_from_map) {
 	ERR_FAIL_COND(!history_map.has(p_idx));
+	++revision_serial;
 	History &history = history_map[p_idx];
 
 	if (history.undo_redo) {

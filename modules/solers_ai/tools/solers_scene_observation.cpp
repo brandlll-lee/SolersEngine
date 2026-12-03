@@ -84,7 +84,7 @@ static constexpr int SOLERS_CAPTURE_MAX_DIMENSION = 1280;
 
 static bool _solers_capture_source_is_current(const Dictionary &p_source) {
 	if (p_source.is_empty()) {
-		return true;
+		return false;
 	}
 	EditorNode *editor = EditorNode::get_singleton();
 	Node *root = editor && EditorNode::get_editor_data().get_edited_scene_count() > 0 ? editor->get_edited_scene() : nullptr;
@@ -93,10 +93,9 @@ static bool _solers_capture_source_is_current(const Dictionary &p_source) {
 	if (!root || !manager || history_id == EditorUndoRedoManager::INVALID_HISTORY) {
 		return false;
 	}
-	const uint64_t version = manager->get_or_create_history(history_id).undo_redo->get_version();
 	ObjectID source_root_id;
 	return (int64_t)p_source.get("history_id", -1) == history_id &&
-			(uint64_t)(int64_t)p_source.get("version", -1) == version &&
+			String(p_source.get("revision", String())) == manager->get_history_revision(history_id) &&
 			(!p_source.has("root_object_id") || (solers_object_id_from_variant(p_source["root_object_id"], source_root_id) && source_root_id == root->get_instance_id()));
 }
 

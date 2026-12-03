@@ -48,6 +48,8 @@ Use `SolersScriptService.new().start_script("scene", {"target_path": "res://worl
 
 These services run without `EditorNode` or a model session. In the editor, scene publication uses the existing editor history.
 
+Editor scene receipts carry an opaque `revision`. Pass the receipt from `scene.inspect` to `scene.edit.expected_state` or `render.capture.source_state`. Re-read it after a conflict. Revisions change on recorded edits, undo/redo, history clearing and scene reopen; they are valid only in the issuing editor process. Script publication checks the same history revisions and the source-file hash. Native undo versions remain separate from these conflict checks. Direct object or file writes that bypass these services are outside this receipt contract.
+
 ## Shared execution
 
 ```gdscript

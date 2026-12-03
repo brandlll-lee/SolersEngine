@@ -756,7 +756,10 @@ Dictionary SolersReflectionService::inspect_nodes(const Dictionary &p_args) {
 Dictionary SolersReflectionService::edit_scene(const Dictionary &p_args, const SolersToolContext *p_context) {
 	const Dictionary expected = p_args.get("expected_state", Dictionary());
 	const Dictionary before = get_scene_state();
-	for (const char *field : { "has_root", "root_object_id", "scene_path", "history_id", "version" }) {
+	if (expected.get("revision", Variant()).get_type() != Variant::STRING || String(expected["revision"]).is_empty()) {
+		return _error("INVALID_ARGUMENT", "Provide the revision from scene.inspect before editing.");
+	}
+	for (const char *field : { "has_root", "root_object_id", "scene_path", "history_id", "revision" }) {
 		if (expected.has(field) && expected[field] != before.get(field, Variant())) {
 			Dictionary result = _error("STALE_SCENE_STATE", vformat("The live scene %s changed; inspect the scene again before editing.", field));
 			result["data"] = Dictionary({ { "expected", expected }, { "actual", before } });
@@ -1390,7 +1393,7 @@ Dictionary SolersReflectionService::get_scene_state() const {
 		data["root_object_id"] = solers_object_id_to_string(root->get_instance_id());
 	}
 	EditorUndoRedoManager *manager = EditorUndoRedoManager::get_singleton();
-	data["version"] = manager && history_id != EditorUndoRedoManager::INVALID_HISTORY ? (int64_t)manager->get_or_create_history(history_id).undo_redo->get_version() : 0;
+	data["revision"] = manager ? manager->get_history_revision(history_id) : String();
 	return data;
 }
 
