@@ -1087,7 +1087,7 @@ Dictionary SolersScriptService::start_authority_script(const StringName &p_autho
 		request["staged_outputs"] = staged_outputs;
 		task.staged_outputs = staged_outputs;
 	}
-	const String runner = "extends SceneTree\n\nconst REQUEST_PATH = " + JSON::stringify(request_path) + "\n\nfunc _initialize():\n    call_deferred(\"_run\")\n\nfunc _run():\n    var service = SolersScriptService.new()\n    var prepared = service.prepare_script_task(REQUEST_PATH)\n    if not prepared.get(\"ok\", false):\n        quit(1)\n        return\n    var context = prepared.data.context\n    var script = load(prepared.data.script_path)\n    if script == null:\n        context.fail(\"SCRIPT_LOAD_FAILED\", \"Godot could not load the authority script.\")\n    else:\n        var instance = RefCounted.new()\n        instance.set_script(script)\n        if not instance.has_method(\"run\"):\n            context.fail(\"SCRIPT_ENTRYPOINT_MISSING\", \"Authority scripts must define func run(ctx).\")\n        else:\n            var called = service.call_script_task(instance, context)\n            if not called.get(\"ok\", false):\n                context.fail(called.error.code, called.error.message)\n            else:\n                context.set_result(await called.data)\n    service.finish_script_task(context, REQUEST_PATH)\n    quit()\n";
+	const String runner = "extends SceneTree\n\nconst REQUEST_PATH = " + JSON::stringify(request_path) + "\n\nfunc _initialize():\n    call_deferred(\"_run\")\n\nfunc _run():\n    var service = SolersScriptService.new()\n    var prepared = service.prepare_script_task(REQUEST_PATH)\n    if not prepared.get(\"ok\", false):\n        quit(1)\n        return\n    var context = prepared.data.context\n    var script = load(prepared.data.script_path)\n    if script == null:\n        context.fail(\"SCRIPT_LOAD_FAILED\", \"Godot could not load the authority script.\")\n    else:\n        var instance = RefCounted.new()\n        instance.set_script(script)\n        if not instance.has_method(\"run\"):\n            context.fail(\"SCRIPT_ENTRYPOINT_MISSING\", \"Authority scripts must define func run(ctx).\")\n        else:\n            var called = service.call_script_task(instance, context)\n            if not called.get(\"ok\", false):\n                context.fail(called.error.code, called.error.message)\n            else:\n                context.set_result(await called.data)\n    var result = service.finish_script_task(context, REQUEST_PATH)\n    quit(0 if result.get(\"ok\", false) else 1)\n";
 	if (_solers_write_script_task_file(script_path, source) != OK ||
 			_solers_write_script_task_file(runner_path, runner) != OK ||
 			_solers_write_script_task_file(request_path, JSON::stringify(JSON::from_native(request))) != OK) {
@@ -1132,6 +1132,11 @@ Dictionary SolersScriptService::poll_authority_script(const Dictionary &p_args) 
 	const Dictionary result = running ? Dictionary() : _read_json_file(task->result_path);
 	if (!result.is_empty()) {
 		task->result = result;
+		const int exit_code = OS::get_singleton()->get_process_exit_code(task->process_id);
+		if ((bool)result.get("ok", false) && exit_code != 0) {
+			task->result = _error("SCRIPT_PROCESS_FAILED", vformat("The script process exited with code %d after writing its result.", exit_code));
+			return task->result;
+		}
 		const SolersScriptAuthority *authority = _get_authority(task->authority);
 		if ((bool)result.get("ok", false) && authority && authority->publish) {
 			if (task->authority == "scene" || (bool)Dictionary(result.get("data", Dictionary())).get("authored_state_changed", false)) {
@@ -1207,7 +1212,8 @@ Dictionary SolersScriptService::poll_authority_script(const Dictionary &p_args) 
 	if (running && OS::get_singleton()->get_ticks_msec() >= task->deadline_msec) {
 		_solers_write_script_task_file(task->cancel_path, "cancel");
 		OS::get_singleton()->kill(task->process_id);
-		return _error("SCRIPT_TIMEOUT", "The authority script exceeded its declared timeout and its isolated process was stopped.");
+		task->result = _error("SCRIPT_TIMEOUT", "The authority script exceeded its declared timeout and its isolated process was stopped.");
+		return task->result;
 	}
 	if (running) {
 		Dictionary data({ { "status", "pending" }, { "poll_args", p_args } });
@@ -1267,6 +1273,8 @@ Dictionary SolersScriptService::prepare_script_task(const String &p_request_path
 		}
 		file_scope = memnew(FileAccessScope(String(request.get("result_path", String())).get_base_dir(), redirects));
 	}
+	task_context.instantiate();
+	task_context->observe_script_errors();
 	const Dictionary prepared = descriptor->prepare(target_path);
 	if (file_scope && !file_scope->get_denied_path().is_empty()) {
 		if ((bool)prepared.get("ok", false)) {
@@ -1281,13 +1289,20 @@ Dictionary SolersScriptService::prepare_script_task(const String &p_request_path
 		_write_task_result(request, prepared);
 		return prepared;
 	}
+	if (task_context->has_failed()) {
+		task_context->initialize(authority, Dictionary(prepared["data"]).get("subject", Variant()), target_path, Dictionary(), false, PackedStringArray(), String(), String(), 0);
+		descriptor->release(task_context);
+		const Dictionary failure({ { "ok", false }, { "error", task_context->get_failure() } });
+		task_context->finish();
+		_write_task_result(request, failure);
+		return failure;
+	}
 	const Dictionary prepared_data = prepared.get("data", Dictionary());
 	PackedStringArray outputs;
 	for (const Variant &value : Array(request.get("outputs", Array()))) {
 		outputs.push_back(String(value));
 	}
-	Ref<SolersScriptContext> context;
-	context.instantiate();
+	Ref<SolersScriptContext> context = task_context;
 	context->initialize(authority, prepared_data.get("subject", Variant()), target_path, prepared_data.get("import_options", Dictionary()),
 			prepared_data.get("import_controls", false), outputs, request.get("progress_path", String()), request.get("cancel_path", String()),
 			OS::get_singleton()->get_ticks_msec() + (uint64_t)(int64_t)request.get("timeout_msec", 30000));
@@ -1298,12 +1313,17 @@ Dictionary SolersScriptService::call_script_task(Object *p_instance, const Ref<S
 	if (!p_instance || p_context.is_null()) {
 		return _error("SCRIPT_CALL_FAILED", "The authority script instance or context is unavailable.", false);
 	}
+	const Ref<Script> script = p_instance->get_script();
+	p_context->observe_script_errors(script.is_valid() ? script->get_path() : String());
 	Variant context = p_context;
 	const Variant *arguments[] = { &context };
 	Callable::CallError call_error;
 	const Variant value = p_instance->callp(SNAME("run"), arguments, 1, call_error);
 	if (call_error.error != Callable::CallError::CALL_OK) {
 		return _error("SCRIPT_CALL_FAILED", Variant::get_call_error_text(p_instance, SNAME("run"), arguments, 1, call_error));
+	}
+	if (p_context->has_failed()) {
+		return Dictionary({ { "ok", false }, { "error", p_context->get_failure() } });
 	}
 	return _ok(value);
 }
@@ -1321,7 +1341,10 @@ Dictionary SolersScriptService::finish_script_task(const Ref<SolersScriptContext
 		_write_task_result(request, result);
 		return result;
 	}
-	auto release = [&]() { authority->release(p_context); };
+	auto release = [&]() {
+		authority->release(p_context);
+		p_context->finish();
+	};
 	if (file_scope && !file_scope->get_denied_path().is_empty()) {
 		release();
 		const Dictionary failure = _error("SCRIPT_WRITE_DENIED", "The script attempted a write outside its task: " + file_scope->get_denied_path());
@@ -1357,6 +1380,12 @@ Dictionary SolersScriptService::finish_script_task(const Ref<SolersScriptContext
 
 	if (file_scope && !file_scope->get_denied_path().is_empty()) {
 		const Dictionary failure = _error("SCRIPT_WRITE_DENIED", "Scene finalization attempted a write outside its task: " + file_scope->get_denied_path());
+		_write_task_result(request, failure);
+		return failure;
+	}
+
+	if (p_context->has_failed()) {
+		const Dictionary failure({ { "ok", false }, { "error", p_context->get_failure() } });
 		_write_task_result(request, failure);
 		return failure;
 	}

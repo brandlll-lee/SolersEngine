@@ -30,8 +30,10 @@
 
 #pragma once
 
+#include "core/error/error_macros.h"
 #include "core/input/input_event.h"
 #include "core/object/ref_counted.h"
+#include "core/os/mutex.h"
 #include "core/templates/vector.h"
 #include "core/variant/dictionary.h"
 
@@ -61,6 +63,11 @@ class SolersScriptContext : public RefCounted {
 	PackedStringArray outputs;
 	Array logs;
 	Dictionary failure;
+	ErrorHandlerList error_handler;
+	mutable Mutex error_mutex;
+	Dictionary script_error;
+	String observed_script;
+	bool observing_errors = false;
 	Variant result;
 	String progress_path;
 	String cancel_path;
@@ -76,6 +83,7 @@ class SolersScriptContext : public RefCounted {
 	void _write_progress(float p_completion, const String &p_message) const;
 	void _physics_frame();
 	void _capture_frame();
+	static void _script_error(void *p_context, const char *p_function, const char *p_file, int p_line, const char *p_error, const char *p_message, bool p_editor_notify, ErrorHandlerType p_type);
 
 protected:
 	static void _bind_methods();
@@ -97,6 +105,7 @@ public:
 	void request_reimport();
 	void log(const Variant &p_value);
 	void fail(const String &p_code, const String &p_message);
+	void observe_script_errors(const String &p_script_path = String());
 	void set_result(const Variant &p_result) { result = p_result; }
 	Array list_native_jobs(Object *p_target) const;
 	Dictionary run_native_job(const StringName &p_id, Object *p_target, const Dictionary &p_args);
@@ -112,8 +121,8 @@ public:
 
 	bool has_changed() const { return changed; }
 	bool needs_reimport() const { return reimport; }
-	bool has_failed() const { return !failure.is_empty(); }
-	Dictionary get_failure() const { return failure; }
+	bool has_failed() const;
+	Dictionary get_failure() const;
 	Array get_logs() const { return logs; }
 	Variant get_result() const { return result; }
 	bool is_output_declared(const String &p_path) const;

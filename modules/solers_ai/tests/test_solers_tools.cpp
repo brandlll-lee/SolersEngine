@@ -38,7 +38,9 @@
 #include "scene/main/window.h"
 #include "servers/rendering/rendering_server.h"
 #include "tests/test_macros.h"
+#include "tests/test_tools.h"
 
+#include "modules/modules_enabled.gen.h"
 #include "modules/solers_ai/core/solers_permission_manager.h"
 #include "modules/solers_ai/core/solers_project_observation.h"
 #include "modules/solers_ai/core/solers_reflection_service.h"
@@ -51,6 +53,9 @@
 #include "modules/solers_ai/core/solers_tool_executor.h"
 #include "modules/solers_ai/core/solers_tool_registry.h"
 #include "modules/solers_ai/protocol/solers_mcp_adapter.h"
+#ifdef MODULE_GDSCRIPT_ENABLED
+#include "modules/gdscript/gdscript.h"
+#endif
 
 TEST_FORCE_LINK(test_solers_tools)
 
@@ -81,6 +86,61 @@ TEST_CASE("[SolersRuntime][SceneTree] queued frame requests produce native debug
 	CHECK((int)Dictionary(debugger.receipts[0])["runtime_epoch"] == 1);
 	CHECK((bool)Dictionary(debugger.receipts[0])["ok"]);
 }
+
+#ifdef MODULE_GDSCRIPT_ENABLED
+TEST_CASE("[SolersRuntime][SceneTree] script diagnostics belong to their execution") {
+	REQUIRE(EngineDebugger::get_singleton() == nullptr);
+	GDScriptLanguage::get_singleton()->init();
+	RuntimeReceipts debugger;
+	bool captured = false;
+	const String failure = "extends RefCounted\nfunc run(ctx):\n\tvar values: Array = []\n\treturn values[1]\n";
+	{
+		ErrorDetector errors;
+		REQUIRE(debugger.capture_parse("solers", "run_script", Array({ "sync-error", 1, failure, 5000 }), captured) == OK);
+		CHECK(errors.has_error);
+	}
+	REQUIRE(debugger.receipts.size() == 1);
+	const Dictionary sync = debugger.receipts[0];
+	CHECK_FALSE(sync["ok"]);
+	const Dictionary error = sync["error"];
+	CHECK(error["code"] == "SCRIPT_RUNTIME_ERROR");
+	CHECK((int)error["line"] == 4);
+	CHECK(error["function"] == "run");
+	CHECK_FALSE(String(error["file"]).is_empty());
+	debugger.receipts.clear();
+
+	Ref<GDScript> helper;
+	helper.instantiate();
+	helper->set_path("res://runtime_error_helper.gd");
+	helper->set_source_code("extends RefCounted\nfunc bad():\n\tvar values: Array = []\n\treturn values[1]\n");
+	REQUIRE(helper->reload() == OK);
+	Ref<RefCounted> instance;
+	instance.instantiate();
+	instance->set_script(helper);
+	SceneTree::get_singleton()->get_root()->set_meta("runtime_error_helper", instance);
+	const String awaiting = "extends RefCounted\nfunc run(ctx):\n\tawait ctx.wait_physics_frames(1)\n\treturn ctx.get_subject().get_meta('runtime_error_helper').bad()\n";
+	const String valid = "extends RefCounted\nfunc run(ctx):\n\tawait ctx.wait_physics_frames(2)\n\tpush_warning('valid warning')\n\treturn null\n";
+	REQUIRE(debugger.capture_parse("solers", "run_script", Array({ "async-error", 1, awaiting, 5000 }), captured) == OK);
+	REQUIRE(debugger.capture_parse("solers", "run_script", Array({ "valid", 1, valid, 5000 }), captured) == OK);
+	{
+		ErrorDetector errors;
+		SceneTree::get_singleton()->physics_process(1.0 / 60.0);
+		CHECK(errors.has_error);
+	}
+	REQUIRE(debugger.receipts.size() == 1);
+	CHECK(Dictionary(debugger.receipts[0])["call_id"] == "async-error");
+	CHECK_FALSE(Dictionary(debugger.receipts[0])["ok"]);
+	CHECK(Dictionary(Dictionary(debugger.receipts[0])["error"])["file"] == "res://runtime_error_helper.gd");
+	{
+		ErrorDetector warning;
+		SceneTree::get_singleton()->physics_process(1.0 / 60.0);
+	}
+	REQUIRE(debugger.receipts.size() == 2);
+	CHECK(Dictionary(debugger.receipts[1])["call_id"] == "valid");
+	CHECK(Dictionary(debugger.receipts[1])["ok"]);
+	SceneTree::get_singleton()->get_root()->remove_meta("runtime_error_helper");
+}
+#endif
 
 class RuntimeReceiver : public Node {
 	GDCLASS(RuntimeReceiver, Node);

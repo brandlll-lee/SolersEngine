@@ -39,6 +39,7 @@
 #include "core/io/json.h"
 #include "core/object/callable_mp.h"
 #include "core/object/class_db.h"
+#include "core/object/script_language.h"
 #include "core/os/os.h"
 #include "scene/main/scene_tree.h"
 #include "scene/main/window.h"
@@ -127,12 +128,57 @@ void SolersScriptContext::log(const Variant &p_value) {
 }
 
 void SolersScriptContext::fail(const String &p_code, const String &p_message) {
-	if (!failure.is_empty()) {
+	if (has_failed()) {
 		return;
 	}
 	failure["code"] = p_code.is_empty() ? String("SCRIPT_FAILED") : p_code;
 	failure["message"] = p_message;
 	failure["recoverable"] = true;
+}
+
+void SolersScriptContext::observe_script_errors(const String &p_script_path) {
+	if (observing_errors) {
+		return;
+	}
+	observed_script = p_script_path;
+	error_handler.errfunc = _script_error;
+	error_handler.userdata = this;
+	observing_errors = true;
+	add_error_handler(&error_handler);
+}
+
+void SolersScriptContext::_script_error(void *p_context, const char *p_function, const char *p_file, int p_line, const char *p_error, const char *p_message, bool p_editor_notify, ErrorHandlerType p_type) {
+	if (p_type != ERR_HANDLER_SCRIPT) {
+		return;
+	}
+	SolersScriptContext *context = static_cast<SolersScriptContext *>(p_context);
+	bool owned = context->observed_script.is_empty() || context->observed_script == String::utf8(p_file);
+	for (int i = 0; !owned && i < ScriptServer::get_language_count(); i++) {
+		for (const ScriptLanguage::StackInfo &frame : ScriptServer::get_language(i)->debug_get_current_stack_info()) {
+			if (frame.file == context->observed_script) {
+				owned = true;
+				break;
+			}
+		}
+	}
+	if (!owned) {
+		return;
+	}
+	MutexLock lock(context->error_mutex);
+	if (context->script_error.is_empty()) {
+		context->script_error = Dictionary({ { "code", "SCRIPT_RUNTIME_ERROR" }, { "message", String::utf8(p_message && *p_message ? p_message : p_error) },
+				{ "file", String::utf8(p_file) }, { "line", p_line }, { "function", String::utf8(p_function) }, { "recoverable", true } });
+	}
+}
+
+bool SolersScriptContext::has_failed() const {
+	MutexLock lock(error_mutex);
+	return !failure.is_empty() || !script_error.is_empty();
+}
+
+Dictionary SolersScriptContext::get_failure() const {
+	MutexLock lock(error_mutex);
+	return failure.is_empty() ? script_error.duplicate() : failure;
 }
 
 Array SolersScriptContext::list_native_jobs(Object *p_target) const {
@@ -239,6 +285,10 @@ void SolersScriptContext::_capture_frame() {
 }
 
 void SolersScriptContext::finish() {
+	if (observing_errors) {
+		remove_error_handler(&error_handler);
+		observing_errors = false;
+	}
 	finished = true;
 	if (physics_frames > 0 && SceneTree::get_singleton()) {
 		SceneTree::get_singleton()->disconnect(SNAME("physics_frame"), callable_mp(this, &SolersScriptContext::_physics_frame));

@@ -30,7 +30,7 @@
 
 #pragma once
 
-#include "core/object/object.h"
+#include "core/object/ref_counted.h"
 #include "core/os/process_id.h"
 #include "core/templates/hash_map.h"
 #include "core/variant/dictionary.h"
@@ -77,6 +77,7 @@ class SolersScriptService : public Object {
 	Error project_settings_save_error = OK;
 	HashMap<String, ScriptTask> script_tasks;
 	FileAccessScope *file_scope = nullptr;
+	Ref<SolersScriptContext> task_context;
 
 	Dictionary _ok(const Variant &p_data) const;
 	Dictionary _error(const String &p_code, const String &p_message, bool p_recoverable = true) const;

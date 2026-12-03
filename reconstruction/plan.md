@@ -64,7 +64,7 @@ Results: the history gate now passes. Old requests are rejected after branching,
 
 Checks: Windows J8 build (`accesskit=no d3d12=no`), 29 Solers cases / 233 assertions, native scene/import/RPC smoke and affected hooks passed. No GPU pixel readback was tested. One initial concurrent fixture import exited during editor teardown (`EditorNode::is_cmdline_mode`); sequential probes passed twice. Its cause remains INCONCLUSIVE. Probe projects and processes were removed; existing unrelated edits and artifacts remain untouched.
 
-## Current phase: authoring execution boundaries
+## Completed phase: authoring execution boundaries
 
 Scope: retain stale-receipt rejection; protect formal project files across scene-script failure, cancellation, timeout and publication; reproduce concurrent import teardown; verify actual GPU capture pixels. This phase does not complete world-state ownership migration.
 
@@ -94,6 +94,24 @@ Delivery: independently verifiable commits with relevant build/tests and cleanup
 - GPU check: NVIDIA GeForce RTX 4050 Laptop GPU, `gl_compatibility`. Red and blue captures have the expected center pixels, 1024x1024 dimensions and receipt-matched SHA-256 hashes. Changing the scene during capture rejects the pending result.
 - Retain both checks in the existing test directory. Temporary projects and capture images are removed after successful runs. Other GPUs, Vulkan and D3D12 remain untested.
 
+## Completed unit: script execution outcomes
+
+Goal: script failures must not produce successful task receipts or publish scene changes. Preserve normal null returns, warnings, cancellation, deadlines and task identity.
+
+Baseline: on `2ccb992d68`, an array bounds error after setting Box.x to 42 returned `ok=true` and saved x=42. A direct `call_script_task` returned success while Godot printed the same script error.
+
+Scope: reuse native script diagnostics in the shared script context; migrate authority and runtime execution to the shared call boundary. Cover synchronous and resumed errors, nested calls, task attribution and nonzero child exit after a result is written. Keep terminal timeout results stable. Remove duplicate call/error branches and obsolete documentation in the same commit.
+
+Acceptance: runtime errors report source, line and function; failed scene tasks preserve scene/output/UID bytes; warnings and null returns succeed; unrelated runtime tasks stay independent; a failed process cannot publish a success file; repeated timeout polls stay failed. Run the existing native, isolation and full Solers checks. Record key decisions here and in `decisions.tsv`; retain tests in the existing test directory.
+
+Results: scene execution checks pass for synchronous and resumed errors, unchanged scene/output/UID bytes, null returns, warnings, a success file followed by exit 7, and repeated timeout polling. Runtime checks pass for synchronous errors and a resumed call into a separate helper script; a concurrent valid task succeeds. Native smoke, the three isolation gates, and 31 Solers cases / 266 assertions pass on the Windows J8 build.
+
+Ownership: `SolersScriptContext` listens to native script diagnostics for its lifetime. A dedicated authority subprocess owns its script errors. Runtime contexts match their unique script path in the call stack. Runtime and authority callers use the same call boundary. Removed the duplicate runtime call/error branch and the obsolete diagnostic limitation from the usage guide. No module became unused.
+
+Limits: running-game mutations are not rolled back. This check uses the debug-enabled Windows editor build; release/export builds and other operating systems remain untested. The prior import teardown failure remains INCONCLUSIVE. Test projects and subprocesses are cleaned up by the test harness.
+
+Next unit: move one complete scene create/open/query/edit/save/reload path to an editor-independent state owner, with UI and scripts sharing its state. Do not claim state ownership migration from this execution fix.
+
 ## Verification
 
 ```powershell
@@ -102,6 +120,7 @@ $engine = (Resolve-Path .\bin\solers.windows.editor.dev.x86_64.console.exe).Path
 & $engine --headless --test --test-case="*Solers*" --no-colors
 python modules/solers_ai/tests/native_script_smoke.py $engine
 python -B modules/solers_ai/tests/authoring_isolation_probe.py $engine
+python -B modules/solers_ai/tests/script_execution_smoke.py $engine
 python -B modules/solers_ai/tests/import_lifecycle_smoke.py $engine
 python -B modules/solers_ai/tests/gpu_capture_smoke.py $engine
 prek run --from-ref 29b168421b73ea5ee12bc3bcc7202305066831cf --to-ref HEAD

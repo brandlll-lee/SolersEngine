@@ -47,6 +47,7 @@
 
 #include "modules/solers_ai/core/solers_geometry_facts.h"
 #include "modules/solers_ai/core/solers_script_context.h"
+#include "modules/solers_ai/core/solers_script_service.h"
 #include "modules/solers_ai/core/solers_tool.h"
 
 #ifdef MODULE_GDSCRIPT_ENABLED
@@ -247,6 +248,8 @@ public:
 		task.runtime_epoch = p_runtime_epoch;
 		task.deadline_msec = OS::get_singleton()->get_ticks_msec() + p_timeout_msec;
 		task.script.instantiate();
+		const String script_path = "res://solers_runtime_" + p_call_id.sha256_text() + ".gd";
+		task.script->set_path(script_path);
 		task.script->set_source_code(p_source);
 		if (task.script->reload() != OK) {
 			_send_script_error(p_call_id, p_runtime_epoch, "SCRIPT_VALIDATION_FAILED", "The game process could not compile runtime.script source.");
@@ -254,21 +257,25 @@ public:
 		}
 		task.context.instantiate();
 		task.context->initialize(SNAME("runtime"), root, root->get_scene_file_path(), Dictionary(), false, PackedStringArray(), String(), String(), task.deadline_msec);
+		task.context->observe_script_errors(script_path);
 		task.instance.instantiate();
 		task.instance->set_script(task.script);
 		if (!task.instance->has_method(SNAME("run"))) {
 			_send_script_error(p_call_id, p_runtime_epoch, "SCRIPT_ENTRYPOINT_MISSING", "Runtime scripts must define func run(ctx).");
 			return;
 		}
-		Variant context = task.context;
-		const Variant *arguments[] = { &context };
-		Callable::CallError call_error;
-		const Variant value = task.instance->callp(SNAME("run"), arguments, 1, call_error);
-		if (call_error.error != Callable::CallError::CALL_OK) {
-			task.context->finish();
-			_send_script_error(p_call_id, p_runtime_epoch, "SCRIPT_CALL_FAILED", "Godot could not call runtime.script run(ctx).");
+		SolersScriptService service;
+		const Dictionary called = service.call_script_task(task.instance.ptr(), task.context);
+		if (!(bool)called.get("ok", false)) {
+			if (!task.context->has_failed()) {
+				const Dictionary error = called["error"];
+				task.context->fail(error["code"], error["message"]);
+			}
+			runtime_scripts[p_call_id] = task;
+			_finish_script(p_call_id, Variant());
 			return;
 		}
+		const Variant value = called["data"];
 		Ref<GDScriptFunctionState> state = value;
 		if (state.is_null()) {
 			runtime_scripts[p_call_id] = task;
