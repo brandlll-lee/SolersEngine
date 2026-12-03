@@ -978,9 +978,7 @@ Dictionary SolersScriptService::start_authority_script(const StringName &p_autho
 		failure["data"] = validation;
 		return failure;
 	}
-	if (!parser.is_tool()) {
-		return _error("SCRIPT_TOOL_MODE_REQUIRED", "Authority scripts must declare @tool so Godot can execute them in the isolated editor process.");
-	}
+
 #else
 	return _error("GDSCRIPT_UNAVAILABLE", "Authority scripts require the GDScript module.", false);
 #endif
@@ -1048,7 +1046,6 @@ Dictionary SolersScriptService::start_authority_script(const StringName &p_autho
 
 	List<String> arguments;
 	arguments.push_back("--headless");
-	arguments.push_back("--editor");
 	arguments.push_back("--path");
 	const String project_path = ProjectSettings::get_singleton()->globalize_path("res://");
 	arguments.push_back(project_path.is_empty() ? "." : project_path);

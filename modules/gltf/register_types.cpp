@@ -58,10 +58,6 @@
 #include "editor/settings/editor_settings.h"
 
 static void _editor_init() {
-	Ref<EditorSceneFormatImporterGLTF> import_gltf;
-	import_gltf.instantiate();
-	ResourceImporterScene::add_scene_importer(import_gltf);
-
 	// Blend to glTF importer.
 
 	String blender_path = EDITOR_GET("filesystem/import/blender/blender_path");
@@ -156,6 +152,10 @@ void initialize_gltf_module(ModuleInitializationLevel p_level) {
 		// Can't (a priori) run external app on these platforms.
 		GLOBAL_DEF_RST("filesystem/import/blender/enabled.android", false);
 		GLOBAL_DEF_RST("filesystem/import/blender/enabled.web", false);
+
+		Ref<EditorSceneFormatImporterGLTF> import_gltf;
+		import_gltf.instantiate();
+		ResourceImporterScene::add_scene_importer(import_gltf);
 
 		EditorNode::add_init_callback(_editor_init);
 	}

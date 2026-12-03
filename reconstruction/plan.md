@@ -55,3 +55,9 @@ python modules/solers_ai/tests/native_script_smoke.py bin/solers.windows.editor.
 - Session executor allocation, deletion, getter, and configuration forwarding were removed.
 - Recorded build and test results include three pre-existing local edits listed in the snapshot's `evidence/baseline.json`. Those edits remain outside the reconstruction commits.
 - Native `--script` already supported direct creation. This change verifies and documents that path; it does not introduce an isolated sandbox or move editor-bound authoring services. Direct scripts control their own result format and failure exits.
+
+## Independent authoring
+
+Native scripts register and use the engine importers, preserve import settings and UIDs, and save scene authority results without EditorNode. Scene scripts use ordinary RefCounted code.
+
+Checks: Windows build passed with `accesskit=no d3d12=no`; native script smoke passed for PNG/GLB imports, stable UID, cross-process reload, scene editing and conflict rejection; 13 focused cases / 102 assertions passed; file checks passed. Full-suite baseline stalled in the existing editor scene subprocess, so it remains inconclusive. Group imports return `IMPORT_GROUP_REQUIRED`; they are not silently flattened.

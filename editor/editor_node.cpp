@@ -121,6 +121,7 @@
 #include "editor/plugins/editor_resource_conversion_plugin.h"
 #include "editor/plugins/plugin_config_dialog.h"
 #include "editor/project_upgrade/project_upgrade_tool.h"
+#include "editor/register_editor_types.h"
 #include "editor/run/editor_run.h"
 #include "editor/run/editor_run_bar.h"
 #include "editor/run/game_view_plugin.h"
@@ -8511,102 +8512,7 @@ EditorNode::EditorNode() {
 		callable_mp(EditorInterface::get_singleton(), &EditorInterface::mark_scene_as_unsaved).call_deferred();
 	});
 
-	{
-		// Register importers at the beginning, so dialogs are created with the right extensions.
-		Ref<ResourceImporterTexture> import_texture = memnew(ResourceImporterTexture(true));
-		ResourceFormatImporter::get_singleton()->add_importer(import_texture);
-
-		Ref<ResourceImporterLayeredTexture> import_cubemap;
-		import_cubemap.instantiate();
-		import_cubemap->set_mode(ResourceImporterLayeredTexture::MODE_CUBEMAP);
-		ResourceFormatImporter::get_singleton()->add_importer(import_cubemap);
-
-		Ref<ResourceImporterLayeredTexture> import_array;
-		import_array.instantiate();
-		import_array->set_mode(ResourceImporterLayeredTexture::MODE_2D_ARRAY);
-		ResourceFormatImporter::get_singleton()->add_importer(import_array);
-
-		Ref<ResourceImporterLayeredTexture> import_cubemap_array;
-		import_cubemap_array.instantiate();
-		import_cubemap_array->set_mode(ResourceImporterLayeredTexture::MODE_CUBEMAP_ARRAY);
-		ResourceFormatImporter::get_singleton()->add_importer(import_cubemap_array);
-
-		Ref<ResourceImporterLayeredTexture> import_3d = memnew(ResourceImporterLayeredTexture(true));
-		import_3d->set_mode(ResourceImporterLayeredTexture::MODE_3D);
-		ResourceFormatImporter::get_singleton()->add_importer(import_3d);
-
-		Ref<ResourceImporterImage> import_image;
-		import_image.instantiate();
-		ResourceFormatImporter::get_singleton()->add_importer(import_image);
-
-		Ref<ResourceImporterSVG> import_svg;
-		import_svg.instantiate();
-		ResourceFormatImporter::get_singleton()->add_importer(import_svg);
-
-		Ref<ResourceImporterTextureAtlas> import_texture_atlas;
-		import_texture_atlas.instantiate();
-		ResourceFormatImporter::get_singleton()->add_importer(import_texture_atlas);
-
-		Ref<ResourceImporterDynamicFont> import_font_data_dynamic;
-		import_font_data_dynamic.instantiate();
-		ResourceFormatImporter::get_singleton()->add_importer(import_font_data_dynamic);
-
-		Ref<ResourceImporterBMFont> import_font_data_bmfont;
-		import_font_data_bmfont.instantiate();
-		ResourceFormatImporter::get_singleton()->add_importer(import_font_data_bmfont);
-
-		Ref<ResourceImporterImageFont> import_font_data_image;
-		import_font_data_image.instantiate();
-		ResourceFormatImporter::get_singleton()->add_importer(import_font_data_image);
-
-		Ref<ResourceImporterCSVTranslation> import_csv_translation;
-		import_csv_translation.instantiate();
-		ResourceFormatImporter::get_singleton()->add_importer(import_csv_translation);
-
-		Ref<ResourceImporterWAV> import_wav;
-		import_wav.instantiate();
-		ResourceFormatImporter::get_singleton()->add_importer(import_wav);
-
-		Ref<ResourceImporterOBJ> import_obj;
-		import_obj.instantiate();
-		ResourceFormatImporter::get_singleton()->add_importer(import_obj);
-
-		Ref<ResourceImporterShaderFile> import_shader_file;
-		import_shader_file.instantiate();
-		ResourceFormatImporter::get_singleton()->add_importer(import_shader_file);
-
-		Ref<ResourceImporterScene> import_model_as_scene;
-		import_model_as_scene.instantiate("PackedScene");
-		ResourceFormatImporter::get_singleton()->add_importer(import_model_as_scene);
-
-		Ref<ResourceImporterScene> import_model_as_animation;
-		import_model_as_animation.instantiate("AnimationLibrary");
-		ResourceFormatImporter::get_singleton()->add_importer(import_model_as_animation);
-
-		Ref<ResourceImporterScene> import_scene_as_mesh_library = memnew(ResourceImporterScene("MeshLibrary"));
-		ResourceFormatImporter::get_singleton()->add_importer(import_scene_as_mesh_library);
-
-		Ref<ResourceImporterScene> import_scene_as_single_mesh = memnew(ResourceImporterScene("ArrayMesh"));
-		ResourceFormatImporter::get_singleton()->add_importer(import_scene_as_single_mesh);
-
-		{
-			Ref<EditorSceneFormatImporterCollada> import_collada;
-			import_collada.instantiate();
-			ResourceImporterScene::add_scene_importer(import_collada);
-
-			Ref<EditorOBJImporter> import_obj2;
-			import_obj2.instantiate();
-			ResourceImporterScene::add_scene_importer(import_obj2);
-
-			Ref<EditorSceneFormatImporterESCN> import_escn;
-			import_escn.instantiate();
-			ResourceImporterScene::add_scene_importer(import_escn);
-		}
-
-		Ref<ResourceImporterBitMap> import_bitmap;
-		import_bitmap.instantiate();
-		ResourceFormatImporter::get_singleton()->add_importer(import_bitmap);
-	}
+	register_editor_importers();
 
 	{
 		Ref<EditorInspectorDefaultPlugin> eidp;
@@ -9617,7 +9523,6 @@ EditorNode::EditorNode() {
 EditorNode::~EditorNode() {
 	EditorInspector::cleanup_plugins();
 	EditorTranslationParser::get_singleton()->clean_parsers();
-	ResourceImporterScene::clean_up_importer_plugins();
 	EditorContextMenuPluginManager::cleanup();
 
 	remove_print_handler(&print_handler);

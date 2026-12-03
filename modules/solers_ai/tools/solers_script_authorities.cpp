@@ -28,6 +28,7 @@
 /* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
 /**************************************************************************/
 
+#include "core/config/engine.h"
 #include "core/io/config_file.h"
 #include "core/io/resource_loader.h"
 #include "core/io/resource_saver.h"
@@ -40,6 +41,7 @@
 #include "scene/main/window.h"
 #include "scene/resources/packed_scene.h"
 
+#include "modules/solers_ai/core/solers_import_service.h"
 #include "modules/solers_ai/core/solers_script_context.h"
 #include "modules/solers_ai/core/solers_script_service.h"
 
@@ -68,6 +70,9 @@ static Dictionary _publish_authority_files(const String &p_source_path, const Di
 }
 
 static Dictionary _validate_scene_authority(const String &p_path) {
+	if (!EditorNode::get_singleton()) {
+		return _authority_ok();
+	}
 	EditorData &editor_data = EditorNode::get_editor_data();
 	EditorUndoRedoManager *history = EditorUndoRedoManager::get_singleton();
 	Array scenes;
@@ -86,7 +91,7 @@ static Dictionary _validate_scene_authority(const String &p_path) {
 
 static Dictionary _prepare_scene_authority(const String &p_path) {
 	const Ref<PackedScene> scene = ResourceLoader::load(p_path, "PackedScene", ResourceFormatLoader::CACHE_MODE_IGNORE_DEEP);
-	Node *root = scene.is_valid() ? scene->instantiate(PackedScene::GEN_EDIT_STATE_MAIN) : nullptr;
+	Node *root = scene.is_valid() ? scene->instantiate(Engine::get_singleton()->is_editor_hint() ? PackedScene::GEN_EDIT_STATE_MAIN : PackedScene::GEN_EDIT_STATE_DISABLED) : nullptr;
 	SceneTree *tree = SceneTree::get_singleton();
 	if (!root || !tree || !tree->get_root()) {
 		if (root) {
@@ -119,11 +124,23 @@ static Dictionary _publish_scene_authority(const String &p_path, const Dictionar
 		return p_result;
 	}
 	const Ref<PackedScene> packed = ResourceLoader::load(data.get("staged_scene", String()), "PackedScene", ResourceFormatLoader::CACHE_MODE_IGNORE_DEEP);
-	Node *root = packed.is_valid() ? packed->instantiate(PackedScene::GEN_EDIT_STATE_MAIN) : nullptr;
+	Node *root = packed.is_valid() ? packed->instantiate(Engine::get_singleton()->is_editor_hint() ? PackedScene::GEN_EDIT_STATE_MAIN : PackedScene::GEN_EDIT_STATE_DISABLED) : nullptr;
 	if (!root) {
 		return _authority_error("SCENE_LOAD_FAILED", "The staged scene could not be instantiated.");
 	}
 	EditorNode *editor = EditorNode::get_singleton();
+	if (!editor) {
+		memdelete(root);
+		const Error saved = ResourceSaver::save(packed, p_path);
+		if (saved != OK) {
+			return _authority_error("SCENE_SAVE_FAILED", vformat("Failed to save scene, error %d.", saved));
+		}
+		data.erase("staged_scene");
+		data["saved"] = true;
+		Dictionary result = p_result.duplicate();
+		result["data"] = data;
+		return result;
+	}
 	const Error opened = editor->open_scene(p_path);
 	if (opened != OK) {
 		memdelete(root);
@@ -188,7 +205,7 @@ static Dictionary _commit_asset_authority(const Ref<SolersScriptContext> &p_cont
 		return _authority_ok();
 	}
 	EditorFileSystem *filesystem = EditorFileSystem::get_singleton();
-	if (!filesystem || !filesystem->get_filesystem() || filesystem->is_scanning()) {
+	if (filesystem && (!filesystem->get_filesystem() || filesystem->is_scanning())) {
 		return _authority_error("ASSET_IMPORT_BUSY", "Godot's editor filesystem is not ready to commit the asset transaction.");
 	}
 	Ref<ConfigFile> config;
@@ -206,14 +223,14 @@ static Dictionary _commit_asset_authority(const Ref<SolersScriptContext> &p_cont
 	if (save_error != OK) {
 		return _authority_error("IMPORT_SETTINGS_SAVE_FAILED", vformat("Failed to save import settings, error code %d.", save_error));
 	}
-	filesystem->reimport_files({ p_context->get_source_path() });
-	return _authority_ok(Dictionary({ { "reimported", true } }));
+	SolersImportService importer;
+	return importer.import_file(Dictionary({ { "path", p_context->get_source_path() } }));
 }
 
 void solers_script_authorities_initialize() {
 	SolersScriptAuthority scene;
 	scene.target_argument = SNAME("target_path");
-	scene.description = "Read an existing PackedScene, including imported scenes. ctx.get_subject() is its root Node. For editable scenes, ctx.mark_changed() stages changes for a version-checked editor transaction and save. Reads do not save.";
+	scene.description = "Read an existing PackedScene, including imported scenes. ctx.get_subject() is its root Node. For editable scenes, ctx.mark_changed() stages changes for a version-checked transaction and save. Reads do not save.";
 	scene.validate = _validate_scene_authority;
 	scene.prepare = _prepare_scene_authority;
 	scene.commit = _commit_scene_authority;
